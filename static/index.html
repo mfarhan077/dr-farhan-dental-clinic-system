@@ -80,9 +80,29 @@ tr.new-row{animation:rowFlash 1.6s ease both}
 #chat{scroll-behavior:smooth}
 .feature{transition:all .25s ease}.feature:hover{transform:translateY(-4px);border-color:#d4af37}
 input{transition:border-color .2s ease,box-shadow .2s ease}input:focus{outline:none;border-color:#0a5c50;box-shadow:0 0 0 3px rgba(10,92,80,.18)}
+
+/* Splash screen */
+#splash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(900px 500px at 50% 30%,#0a5c50,#04322e 70%);color:#fff;text-align:center;transition:opacity .7s ease,visibility .7s}
+#splash.hide{opacity:0;visibility:hidden}
+#splash .ring{width:118px;height:118px;border-radius:50%;border:3px solid #d4af37;display:flex;align-items:center;justify-content:center;font-size:56px;background:rgba(255,255,255,.06);box-shadow:0 0 0 10px rgba(212,175,55,.12),0 24px 50px rgba(0,0,0,.4);animation:floaty 2.6s ease-in-out infinite}
+#splash h2{margin:6px 0 0;font-size:clamp(24px,5vw,38px);letter-spacing:.3px;animation:fadeUp .8s .15s ease both}
+#splash p{margin:0;color:#ffe9a8;font-size:15px;letter-spacing:2px;text-transform:uppercase;animation:fadeUp .8s .3s ease both}
+#splash .bar{width:min(260px,70vw);height:6px;border-radius:99px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:14px}
+#splash .bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#d4af37,#ffe9a8);animation:load 4.6s ease forwards}
+@keyframes load{to{width:100%}}
+#splash small{color:rgba(255,255,255,.65);animation:fadeUp .8s .45s ease both}
 </style>
 </head>
 <body>
+<div id="splash" onclick="this.classList.add('hide')">
+  <div class="ring">🦷</div>
+  <h2>Dr. Farhan Dental Clinic</h2>
+  <p>Your Smile, Our Priority</p>
+  <div class="bar"><i></i></div>
+  <small>WhatsApp Appointment System</small>
+</div>
+<script>setTimeout(()=>document.getElementById('splash').classList.add('hide'),5000);</script>
+
 <div class="top">
   <span class="badge">Live Demo</span>
   <h1>__CLINIC__</h1>
