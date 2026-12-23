@@ -1,7 +1,7 @@
 // Dr. Farhan Dental Clinic — realtime WhatsApp appointment automation.
 // Run: npm install && npm start, then scan the QR code from
 // WhatsApp > Settings > Linked Devices > Link a Device.
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } from "@whiskeysockets/baileys";
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers, downloadMediaMessage } from "@whiskeysockets/baileys";
 import qrcode from "qrcode-terminal";
 import pino from "pino";
 import fs from "fs";
@@ -37,6 +37,50 @@ function scheduleReport(date) {
     ? list.map(a => `• ${a.time} — ${a.name} (${a.problem}) with ${a.doctor}`).join("\n")
     : "No appointments booked.");
 }
+function extract(s, text) {
+  const t = text.trim(), low = t.toLowerCase();
+  // Name: "my name is Ali", "mera naam Ali hai", "main Ali hoon"
+  const nm = t.match(/(?:my name is|mera naam|mera name|main|i am|i'm)\s+([A-Za-z][A-Za-z ]{1,30}?)(?:\s+hai|\s+hoon|\s+hu|,|\.|$)/i);
+  if (nm && !s.name) s.name = nm[1].trim();
+  // Concern keywords (English + Roman Urdu)
+  const concerns = [
+    [/tooth ?pain|daant.*dard|dard|pain/i, "Tooth Pain"],
+    [/clean|saaf|safai/i, "Cleaning"],
+    [/fill|bharai/i, "Filling"],
+    [/root canal/i, "Root Canal"],
+    [/brace/i, "Braces Checkup"],
+    [/whiten|safed/i, "Teeth Whitening"],
+    [/extract|nikal/i, "Extraction"],
+    [/checkup|check ?up|muaina/i, "Checkup"],
+  ];
+  for (const [re, label] of concerns) if (re.test(low) && !s.problem) s.problem = label;
+  // Date words
+  if (!s.date) { const d = parseDate(low); if (d) s.date = d; }
+  if (/parso|day after tomorrow/.test(low) && !s.date) { const d = new Date(); d.setDate(d.getDate() + 2); s.date = dstr(d); }
+  // Time like "3 baje", "3pm", "15:00"
+  const tm = low.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm|baje)?/);
+  if (tm && /(am|pm|baje|:)/.test(tm[0])) {
+    let h = parseInt(tm[1]);
+    if (tm[3] === "pm" && h < 12) h += 12;
+    if (tm[3] === "baje" && h >= 1 && h <= 8) h += 12; // clinic afternoon hours
+    const label = SLOTS.find(x => { const [hh, ap] = x.split(/[: ]/); let H = parseInt(hh); if (ap === "PM" && H < 12) H += 12; return H === h; });
+    if (label && !s.time) s.time = label;
+  }
+  return s;
+}
+function nextQuestion(s) {
+  if (!s.name) return "May I have your full name, please?";
+  if (!s.problem) return `Thank you, ${s.name}. What is the dental concern? For example tooth pain, cleaning, or filling.`;
+  if (!s.date) return "Which date suits you? You can say today, tomorrow, or a date like 26-12.";
+  const free = freeSlots(s.date);
+  if (!free.length) return `Sorry, all slots on ${s.date} are booked. Would another date work for you?`;
+  s.options = free.slice(0, 8);
+  if (s.time) {
+    const hit = s.options.find(o => o.time === s.time);
+    if (hit) return null; // ready to book
+  }
+  return `Here are the available slots on ${s.date}:\n` + s.options.map((o, i) => `${i + 1}. ${o.doctor} — ${o.time}`).join("\n") + "\nReply with a number, or just tell me the time you prefer.";
+}
 function handle(from, text) {
   const t = text.trim(), low = t.toLowerCase();
   const isOwner = OWNER && from.startsWith(OWNER);
@@ -45,44 +89,49 @@ function handle(from, text) {
     return scheduleReport(dstr(d));
   }
   let s = sessions.get(from) || {};
+  // Natural conversation first: greetings, thanks, common questions.
+  if (/^(assalam|salam|aoa|hello|hi|hey|good (morning|afternoon|evening))\b/.test(low) && !s.name && !s.problem) {
+    sessions.set(from, s);
+    return `Wa alaikum assalam, and welcome to ${CLINIC} 🦷\nHow can I help you today? If you would like an appointment, just tell me your name and what the dental concern is.`;
+  }
+  if (/(shukriya|thank|thanks|jazak)/.test(low)) return "You are most welcome. Take care of your smile! 🦷";
+  if (/(price|fee|charge|kitne|rate|cost)/.test(low))
+    return "Fees depend on the treatment, and the doctor confirms the exact cost after a checkup. Would you like me to book a checkup for you?";
+  if (/(location|address|kahan|kidhar|map)/.test(low))
+    return `${CLINIC} — please ask the clinic for the exact location pin on this number. Would you like an appointment?`;
+  if (/(timing|open|close|band|khulta|hours)/.test(low))
+    return "We are open Monday to Saturday, 10:00 AM to 8:00 PM. Would you like me to book a slot for you?";
   if (low === "cancel" && s.last) {
     const a = appts.find(x => x.id === s.last); if (a) a.status = "cancelled"; save();
     sessions.delete(from);
-    return "Your appointment has been cancelled. Reply *appointment* to book again.";
+    return "No problem, your appointment has been cancelled. Whenever you are ready, just message me and I will book a new one.";
   }
   if (low === "reschedule" && s.last) {
     const a = appts.find(x => x.id === s.last); if (a) a.status = "cancelled"; save();
-    sessions.set(from, { step: "date", name: a?.name || "", problem: a?.problem || "" });
-    return "No problem. Which date would you like instead? Reply *today*, *tomorrow*, or a date like 26-12.";
+    sessions.set(from, { name: a?.name, problem: a?.problem });
+    return "Of course. Which date and time would suit you better?";
   }
-  if (!s.step) {
-    sessions.set(from, { step: "name" });
-    return `Welcome to ${CLINIC} 🦷\nMay I have your full name, please?`;
+  // Slot choice by number when options were shown.
+  if (s.options && /^\d{1,2}$/.test(t)) {
+    const o = s.options[parseInt(t) - 1];
+    if (o) { s.doctor = o.doctor; s.time = o.time; }
   }
-  if (s.step === "name") {
-    s.name = t; s.step = "problem"; sessions.set(from, s);
-    return `Thank you, ${t}. What is the dental concern? (e.g. Tooth Pain, Cleaning, Filling, Root Canal)`;
+  // Understand whatever the patient said, in any order.
+  s = extract(s, t);
+  // A short plain reply while we wait for the name is most likely the name.
+  if (!s.name && s.askedName && /^[A-Za-z][A-Za-z ]{1,40}$/.test(t) && !/(pain|clean|fill|today|tomorrow|kal|aaj)/i.test(low)) s.name = t;
+  if (!s.problem && s.name && s.askedProblem && t.length > 2 && !s.date) s.problem = t;
+  const q = nextQuestion(s);
+  if (q) {
+    s.askedName = !s.name; s.askedProblem = !!s.name && !s.problem;
+    sessions.set(from, s);
+    return q;
   }
-  if (s.step === "problem") {
-    s.problem = t; s.step = "date"; sessions.set(from, s);
-    return "Which date would you like? Reply *today*, *tomorrow*, or a date like 26-12.";
-  }
-  if (s.step === "date") {
-    const d = parseDate(t);
-    if (!d) return "Please reply *today*, *tomorrow*, or a date like 26-12.";
-    s.date = d; s.options = freeSlots(d).slice(0, 8); s.step = "slot"; sessions.set(from, s);
-    if (!s.options.length) { sessions.delete(from); return "Sorry, all slots are booked for that date. Reply *appointment* to try another date."; }
-    return `Available slots on ${d}:\n` + s.options.map((o, i) => `${i + 1}. ${o.doctor} — ${o.time}`).join("\n") + "\nReply with the number of your preferred slot.";
-  }
-  if (s.step === "slot") {
-    const o = s.options?.[parseInt(t) - 1];
-    if (!o) return "Please reply with the number of your preferred slot.";
-    const a = { id: Date.now(), phone: from, name: s.name, problem: s.problem, date: s.date, time: o.time, doctor: o.doctor, status: "confirmed", reminded: false };
-    appts.push(a); save(); sessions.set(from, { last: a.id });
-    return `✅ Appointment confirmed!\nName: ${a.name}\nConcern: ${a.problem}\nDoctor: ${a.doctor}\nDate: ${a.date}\nTime: ${a.time}\nWe will remind you 1 hour before. Reply *cancel* or *reschedule* to change it.`;
-  }
-  sessions.delete(from);
-  return "Reply *appointment* to book.";
+  // Everything known: book it.
+  const chosen = s.options.find(o => o.time === s.time) || s.options[0];
+  const a = { id: Date.now(), phone: from, name: s.name, problem: s.problem, date: s.date, time: chosen.time, doctor: chosen.doctor, status: "confirmed", reminded: false };
+  appts.push(a); save(); sessions.set(from, { last: a.id });
+  return `✅ All set, ${a.name}! Your appointment is confirmed.\nConcern: ${a.problem}\nDoctor: ${a.doctor}\nDate: ${a.date}\nTime: ${a.time}\nI will remind you 1 hour before. If anything changes, just reply *cancel* or *reschedule*.`;
 }
 
 async function start() {
@@ -121,7 +170,30 @@ async function start() {
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     for (const msg of messages) {
       const from = msg.key.remoteJid;
-      const text = msg.message?.conversation || msg.message?.extendedTextMessage?.text || "";
+      let text = msg.message?.conversation || msg.message?.extendedTextMessage?.text || "";
+      const isVoice = !!(msg.message?.audioMessage);
+      if (isVoice && !text) {
+        if (process.env.OPENAI_API_KEY) {
+          try {
+            const buf = await downloadMediaMessage(msg, "buffer", {});
+            const form = new FormData();
+            form.append("file", new Blob([buf], { type: "audio/ogg" }), "voice.ogg");
+            form.append("model", "whisper-1");
+            const r = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+              method: "POST",
+              headers: { Authorization: "Bearer " + process.env.OPENAI_API_KEY },
+              body: form,
+            });
+            const j = await r.json();
+            text = j.text || "";
+            console.log("Voice transcribed:", text);
+          } catch (e) { console.log("Voice transcription failed:", e.message); }
+        }
+        if (!text) {
+          await sock.sendMessage(from, { text: "I received your voice message, thank you. I could not listen to it just now — could you please type your name and the dental concern? I will book your appointment right away." });
+          continue;
+        }
+      }
       console.log("Incoming:", type, from, "fromMe=" + msg.key.fromMe, JSON.stringify(text));
       if (!msg.message || msg.key.fromMe) continue;
       if (!from || from.endsWith("@g.us") || from === "status@broadcast") continue;
