@@ -210,6 +210,8 @@ input{transition:border-color .2s ease,box-shadow .2s ease}input:focus{outline:n
    return "Here are the available slots on "+s.date+":\n"+s.options.map((o,i)=>(i+1)+". "+o.doctor+" \u2014 "+o.time).join("\n")+"\nReply with a number, or just tell me the time you prefer.";}
  async function chat(text){
    const t=text.trim(),low=t.toLowerCase();
+   if(/^AIza[\w-]{20,}$/.test(t)){try{localStorage.setItem("gemini_key",t)}catch(e){}
+     return "Gemini connected for this browser. Now talk to me naturally, in any language.";}
    if(/^set gemini key\s+/i.test(t)){const k=t.replace(/^set gemini key\s+/i,"").trim();
      try{localStorage.setItem("gemini_key",k)}catch(e){}
      return "Gemini connected for this browser. Now talk to me naturally, in any language.";}
