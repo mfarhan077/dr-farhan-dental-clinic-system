@@ -136,7 +136,30 @@ function reportLines(date) {
   if (settings.offDates.includes(date)) lines.push("Clinic was OFF this day.");
   return lines;
 }
-function handle(from, text) {
+async function geminiUnderstand(text, sess) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return null;
+  const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+  const prompt = `You are the friendly appointment assistant of ${CLINIC} on WhatsApp.
+Reply naturally in the SAME language the patient used (Urdu, Roman Urdu, Saraiki, Pashto or English). Never sound scripted.
+Known so far: ${JSON.stringify({name:sess.name||null, problem:sess.problem||null, date:sess.date||null, time:sess.time||null})}
+Doctors: ${DOCTORS.join(", ")}. Slots: ${SLOTS.join(", ")}. Today is ${dstr(new Date())}.
+Patient message: "${text}"
+Return ONLY JSON: {"reply":"your natural reply, asking only for what is still missing to book","name":null,"problem":null,"date":"YYYY-MM-DD or null","time":"like 03:00 PM or null"}
+Fill name/problem/date/time only if the patient clearly said them in this message.`;
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: "application/json" } }),
+    });
+    const j = await r.json();
+    const raw = j.candidates?.[0]?.content?.parts?.[0]?.text;
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { console.log("Gemini failed:", e.message); return null; }
+}
+async function handle(from, text) {
   const t = text.trim(), low = t.toLowerCase();
   const isOwner = OWNER && from.startsWith(OWNER);
   if (isOwner && /(^help$|commands|madad)/.test(low)) {
@@ -231,6 +254,26 @@ function handle(from, text) {
     const a = appts.find(x => x.id === s.last); if (a) a.status = "cancelled"; save();
     sessions.set(from, { name: a?.name, problem: a?.problem });
     return "Of course. Which date and time would suit you better?";
+  }
+  // Gemini brain for natural conversation, when a key is configured.
+  if (process.env.GEMINI_API_KEY && !isOwner) {
+    const ai = await geminiUnderstand(t, s);
+    if (ai) {
+      if (ai.name && !s.name) s.name = ai.name;
+      if (ai.problem && !s.problem) s.problem = ai.problem;
+      if (ai.date && !s.date) s.date = ai.date;
+      if (ai.time && !s.time) s.time = ai.time;
+      s = extract(s, t);
+      const q = nextQuestion(s);
+      if (!q) {
+        const chosen = s.options.find(o => o.time === s.time) || s.options[0];
+        const a = { id: Date.now(), phone: from, name: s.name, problem: s.problem, date: s.date, time: chosen.time, doctor: chosen.doctor, status: "confirmed", reminded: false };
+        appts.push(a); save(); sessions.set(from, { last: a.id });
+        return `✅ All set, ${a.name}! Your appointment is confirmed.\nConcern: ${a.problem}\nDoctor: ${a.doctor}\nDate: ${a.date}\nTime: ${a.time}\nI will remind you 1 hour before. Reply *cancel* or *reschedule* to change it.`;
+      }
+      sessions.set(from, s);
+      return ai.reply || q;
+    }
   }
   // Slot choice by number when options were shown.
   if (s.options && /^\d{1,2}$/.test(t)) {
@@ -327,7 +370,7 @@ async function start() {
       if (!msg.message || msg.key.fromMe) continue;
       if (!from || from.endsWith("@g.us") || from === "status@broadcast") continue;
       if (!text.trim()) continue;
-      const reply = handle(from, text);
+      const reply = await handle(from, text);
       if (reply && typeof reply === "object" && reply.pdf) {
         await sock.sendMessage(from, { document: reply.pdf, mimetype: "application/pdf", fileName: reply.fileName, caption: reply.caption });
       } else {

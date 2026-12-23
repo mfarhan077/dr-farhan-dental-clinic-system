@@ -208,8 +208,32 @@ input{transition:border-color .2s ease,box-shadow .2s ease}input:focus{outline:n
    s.options=free.slice(0,8);
    if(s.time&&s.options.find(o=>o.time===s.time))return null;
    return "Here are the available slots on "+s.date+":\n"+s.options.map((o,i)=>(i+1)+". "+o.doctor+" \u2014 "+o.time).join("\n")+"\nReply with a number, or just tell me the time you prefer.";}
- function chat(text){
+ async function chat(text){
    const t=text.trim(),low=t.toLowerCase();
+   if(/^set gemini key\s+/i.test(t)){const k=t.replace(/^set gemini key\s+/i,"").trim();
+     try{localStorage.setItem("gemini_key",k)}catch(e){}
+     return "Gemini connected for this browser. Now talk to me naturally, in any language.";}
+   if(/^gemini off$/.test(low)){try{localStorage.removeItem("gemini_key")}catch(e){}return "Gemini disconnected. Rule-based replies are back on.";}
+   const gkey=(()=>{try{return localStorage.getItem("gemini_key")}catch(e){return null}})();
+   if(gkey&&!/^(help|doctors|add doctor|delete doctor|remove doctor|off|on|available|settings|pdf)/.test(low)){
+     try{
+       const prompt="You are the friendly appointment assistant of Dr. Farhan Dental Clinic. Reply naturally in the SAME language the patient used (Urdu, Roman Urdu, Saraiki, Pashto or English). Never sound scripted. Known so far: "+JSON.stringify({name:sess.name||null,problem:sess.problem||null,date:sess.date||null,time:sess.time||null})+". Doctors: "+DOCTORS.join(", ")+". Slots: "+SLOTS.join(", ")+". Today is "+dstr(new Date())+'. Patient message: "'+t+'" Return ONLY JSON: {"reply":"natural reply asking only what is missing","name":null,"problem":null,"date":"YYYY-MM-DD or null","time":"like 03:00 PM or null"} Fill fields only if clearly said.';
+       const r=await realFetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":gkey},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json"}})});
+       const j=await r.json();const raw=j.candidates&&j.candidates[0]&&j.candidates[0].content.parts[0].text;
+       if(raw){const ai=JSON.parse(raw);
+         if(ai.name&&!sess.name)sess.name=ai.name;
+         if(ai.problem&&!sess.problem)sess.problem=ai.problem;
+         if(ai.date&&!sess.date)sess.date=ai.date;
+         if(ai.time&&!sess.time)sess.time=ai.time;
+         sess=extract(sess,t);
+         const q=nextQ(sess);
+         if(!q){const chosen=sess.options.find(o=>o.time===sess.time)||sess.options[0];
+           const a={id:Date.now(),name:sess.name,problem:sess.problem,date:sess.date,time:chosen.time,doctor:chosen.doctor,status:"confirmed"};
+           appts.push(a);save();sess={last:a.id};
+           return "\u2705 All set, "+a.name+"! Your appointment is confirmed.\nConcern: "+a.problem+"\nDoctor: "+a.doctor+"\nDate: "+a.date+"\nTime: "+a.time+"\nI will remind you 1 hour before.";}
+         return ai.reply||q;}
+     }catch(e){}
+   }
    if(/^help$/.test(low))return "Doctor commands:\n\u2022 report / today / tomorrow\n\u2022 pdf report today\n\u2022 add doctor Dr. Ahmed (Dentist)\n\u2022 delete doctor Dr. Ahmed\n\u2022 doctors\n\u2022 off tomorrow / on tomorrow\n\u2022 available 2pm to 8pm\n\u2022 settings";
    if(/^doctors$/.test(low))return "Doctors in this clinic:\n"+DOCTORS.map((d,i)=>(i+1)+". "+d).join("\n");
    if(/^add doctor\s+/i.test(t)){const n=t.replace(/^add doctor\s+/i,"").trim();
@@ -265,7 +289,7 @@ input{transition:border-color .2s ease,box-shadow .2s ease}input:focus{outline:n
  const realFetch=window.fetch.bind(window);
  window.fetch=async function(url,opts){opts=opts||{};const u=String(url);
    const json=o=>new Response(JSON.stringify(o),{headers:{"Content-Type":"application/json"}});
-   if(u.endsWith("/chat")){const b=JSON.parse(opts.body||"{}");return json({reply:chat(b.text||"")});}
+   if(u.endsWith("/chat")){const b=JSON.parse(opts.body||"{}");return json({reply:await chat(b.text||"")});}
    if(u.endsWith("/appointments"))return json({appointments:appts.filter(a=>a.status==="confirmed")});
    if(u.endsWith("/report/tomorrow")){const d=new Date();d.setDate(d.getDate()+1);const ds=dstr(d);
      const list=appts.filter(a=>a.date===ds&&a.status==="confirmed");
