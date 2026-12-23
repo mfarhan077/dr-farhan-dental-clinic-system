@@ -36,8 +36,8 @@ const dstr = d => d.toISOString().slice(0, 10);
 
 function parseDate(t) {
   t = t.toLowerCase(); const now = new Date();
-  if (t.includes("today")) return dstr(now);
-  if (t.includes("tomorrow")) { now.setDate(now.getDate() + 1); return dstr(now); }
+  if (t.includes("today") || t.includes("aaj")) return dstr(now);
+  if (t.includes("tomorrow") || /\bkal\b/.test(t)) { now.setDate(now.getDate() + 1); return dstr(now); }
   const m = t.match(/(\d{1,2})[-\/](\d{1,2})/);
   if (m) return `${now.getFullYear()}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
   return null;
@@ -81,7 +81,7 @@ function extract(s, text) {
     let h = parseInt(tm[1]);
     if (tm[3] === "pm" && h < 12) h += 12;
     if (tm[3] === "baje" && h >= 1 && h <= 8) h += 12; // clinic afternoon hours
-    const label = SLOTS.find(x => { const [hh, ap] = x.split(/[: ]/); let H = parseInt(hh); if (ap === "PM" && H < 12) H += 12; return H === h; });
+    const label = SLOTS.find(x => { const m2 = x.match(/(\d{1,2}):\d{2}\s*(AM|PM)/); let H = parseInt(m2[1]); if (m2[2] === "PM" && H < 12) H += 12; return H === h; });
     if (label && !s.time) s.time = label;
   }
   return s;
@@ -202,7 +202,7 @@ function handle(from, text) {
   }
   let s = sessions.get(from) || {};
   // Natural conversation first: greetings, thanks, common questions.
-  if (/^(assalam|salam|aoa|hello|hi|hey|good (morning|afternoon|evening))\b/.test(low) && !s.name && !s.problem) {
+  if (/^(assalam|salam|aoa|hello|hi|hey|good (morning|afternoon|evening))/.test(low) && !s.name && !s.problem) {
     sessions.set(from, s);
     if (s.lang === "pashto") return `Wa alaikum assalam, ${CLINIC} ta kha raghlast 🦷\nZa staso sara sanga madad kawam? Ka appointment ghwari, khpal num aw da ghakh masala rata wayast.`;
     if (s.lang === "urdu" || s.lang === "saraiki") return `Wa alaikum assalam, ${CLINIC} me khush amdeed 🦷\nMain aap ki kya madad kar sakta hoon? Appointment chahiye to apna naam aur daant ka masla bata dein.`;
@@ -343,4 +343,5 @@ async function start() {
     }
   }, 60000);
 }
-start();
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, "/").split("/").pop())) start();
+export { handle, makePdf, reportLines };
