@@ -1,7 +1,7 @@
 // Dr. Farhan Dental Clinic — realtime WhatsApp appointment automation.
 // Run: npm install && npm start, then scan the QR code from
 // WhatsApp > Settings > Linked Devices > Link a Device.
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } from "@whiskeysockets/baileys";
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } from "@whiskeysockets/baileys";
 import qrcode from "qrcode-terminal";
 import pino from "pino";
 import fs from "fs";
@@ -89,7 +89,7 @@ async function start() {
   const { state, saveCreds } = await useMultiFileAuthState("auth");
   const { version } = await fetchLatestBaileysVersion();
   console.log("Starting WhatsApp automation, please wait for the QR code...");
-  const sock = makeWASocket({ version, auth: state, logger: pino({ level: "silent" }), browser: ["Dr Farhan Dental Clinic", "Chrome", "1.0.0"] });
+  const sock = makeWASocket({ version, auth: state, logger: pino({ level: "silent" }), browser: Browsers.ubuntu("Chrome") });
   sock.ev.on("creds.update", saveCreds);
   if (process.env.PAIRING_NUMBER && !state.creds.registered) {
     setTimeout(async () => {

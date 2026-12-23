@@ -4,9 +4,11 @@
   "type": "module",
   "description": "Realtime WhatsApp appointment automation for Dr. Farhan Dental Clinic",
   "main": "index.js",
-  "scripts": { "start": "node index.js" },
+  "scripts": {
+    "start": "node index.js"
+  },
   "dependencies": {
-    "@whiskeysockets/baileys": "^6.7.0",
+    "@whiskeysockets/baileys": "^7.3.0",
     "qrcode-terminal": "^0.12.0",
     "pino": "^9.0.0"
   }
