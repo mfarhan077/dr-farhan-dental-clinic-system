@@ -89,7 +89,11 @@ async function start() {
   const { state, saveCreds } = await useMultiFileAuthState("auth");
   const { version } = await fetchLatestBaileysVersion();
   console.log("Starting WhatsApp automation, please wait for the QR code...");
-  const sock = makeWASocket({ version, auth: state, logger: pino({ level: "silent" }), browser: Browsers.ubuntu("Chrome") });
+  const sock = makeWASocket({ version, auth: state, logger: pino({ level: "silent" }), browser: Browsers.ubuntu("Chrome"),
+    syncFullHistory: false,
+    markOnlineOnConnect: true,
+    shouldSyncHistoryMessage: () => false,
+    getMessage: async () => undefined });
   sock.ev.on("creds.update", saveCreds);
   if (process.env.PAIRING_NUMBER && !state.creds.registered) {
     setTimeout(async () => {
