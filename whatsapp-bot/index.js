@@ -139,7 +139,7 @@ function reportLines(date) {
 async function geminiUnderstand(text, sess) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return null;
-  const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   const prompt = `You are the friendly appointment assistant of ${CLINIC} on WhatsApp.
 Reply naturally in the SAME language the patient used (Urdu, Roman Urdu, Saraiki, Pashto or English). Never sound scripted.
 Known so far: ${JSON.stringify({name:sess.name||null, problem:sess.problem||null, date:sess.date||null, time:sess.time||null})}

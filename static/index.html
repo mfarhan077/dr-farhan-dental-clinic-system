@@ -218,7 +218,7 @@ input{transition:border-color .2s ease,box-shadow .2s ease}input:focus{outline:n
    if(gkey&&!/^(help|doctors|add doctor|delete doctor|remove doctor|off|on|available|settings|pdf)/.test(low)){
      try{
        const prompt="You are the friendly appointment assistant of Dr. Farhan Dental Clinic. Reply naturally in the SAME language the patient used (Urdu, Roman Urdu, Saraiki, Pashto or English). Never sound scripted. Known so far: "+JSON.stringify({name:sess.name||null,problem:sess.problem||null,date:sess.date||null,time:sess.time||null})+". Doctors: "+DOCTORS.join(", ")+". Slots: "+SLOTS.join(", ")+". Today is "+dstr(new Date())+'. Patient message: "'+t+'" Return ONLY JSON: {"reply":"natural reply asking only what is missing","name":null,"problem":null,"date":"YYYY-MM-DD or null","time":"like 03:00 PM or null"} Fill fields only if clearly said.';
-       const r=await realFetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":gkey},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json"}})});
+       const r=await realFetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":gkey},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json"}})});
        const j=await r.json();const raw=j.candidates&&j.candidates[0]&&j.candidates[0].content.parts[0].text;
        if(raw){const ai=JSON.parse(raw);
          if(ai.name&&!sess.name)sess.name=ai.name;
