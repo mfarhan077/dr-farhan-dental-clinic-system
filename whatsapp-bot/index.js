@@ -8,14 +8,15 @@ import fs from "fs";
 
 const CLINIC = process.env.CLINIC_NAME || "Dr. Farhan Dental Clinic";
 const OWNER = process.env.OWNER_NUMBER || ""; // e.g. 923001234567 (digits only)
-const DOCTORS = ["Dr. Farhan (Dental Surgeon)", "Dr. Ayesha (Orthodontist)"];
+let DOCTORS = ["Dr. Farhan (Dental Surgeon)", "Dr. Ayesha (Orthodontist)"];
 let SLOTS = ["10:00 AM","11:00 AM","12:00 PM","02:00 PM","03:00 PM","04:00 PM","05:00 PM","06:00 PM"];
 // Doctor-managed settings, changed by the owner on WhatsApp, no dashboard needed.
 const SETTINGS_FILE = "settings.json";
 let settings = fs.existsSync(SETTINGS_FILE)
   ? JSON.parse(fs.readFileSync(SETTINGS_FILE))
-  : { offDates: [], slots: SLOTS };
+  : { offDates: [], slots: SLOTS, doctors: DOCTORS };
 SLOTS = settings.slots || SLOTS;
+DOCTORS = settings.doctors || DOCTORS;
 const saveSettings = () => fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
 function makeSlots(fromH, toH) {
   const out = [];
@@ -98,11 +99,73 @@ function nextQuestion(s) {
   }
   return `Here are the available slots on ${s.date}:\n` + s.options.map((o, i) => `${i + 1}. ${o.doctor} — ${o.time}`).join("\n") + "\nReply with a number, or just tell me the time you prefer.";
 }
+function makePdf(lines) {
+  const esc = t => t.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)").replace(/[^\x20-\x7E]/g, "");
+  let content = "BT /F1 16 Tf 50 790 Td ";
+  lines.forEach((line, i) => {
+    content += `${i === 0 ? "" : "0 -22 Td "}(${esc(line)}) Tj `;
+    if (i === 0) content += "/F1 11 Tf ";
+  });
+  content += "ET";
+  const objs = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let pdf = "%PDF-1.4\n"; const offsets = [];
+  objs.forEach((o, i) => { offsets.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  offsets.forEach(off => { pdf += String(off).padStart(10, "0") + " 00000 n \n"; });
+  pdf += `trailer << /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.from(pdf, "latin1");
+}
+function reportLines(date) {
+  const list = appts.filter(a => a.date === date && a.status === "confirmed")
+    .sort((a, b) => a.time.localeCompare(b.time));
+  const lines = [`${CLINIC} - Daily Report ${date}`, `Total patients: ${list.length}`, ""];
+  DOCTORS.forEach(doc => {
+    const mine = list.filter(a => a.doctor === doc);
+    lines.push(`${doc}: ${mine.length} patients`);
+    mine.forEach(a => lines.push(`  ${a.time} - ${a.name} - ${a.problem} (approx 30 min)`));
+    if (!mine.length) lines.push("  No patients");
+    lines.push("");
+  });
+  if (settings.offDates.includes(date)) lines.push("Clinic was OFF this day.");
+  return lines;
+}
 function handle(from, text) {
   const t = text.trim(), low = t.toLowerCase();
   const isOwner = OWNER && from.startsWith(OWNER);
   if (isOwner && /(^help$|commands|madad)/.test(low)) {
-    return "Doctor commands (just message me):\n• report / today / tomorrow — schedule\n• off tomorrow — close bookings for a day\n• on tomorrow — open bookings again\n• available 2pm to 8pm — change clinic hours\n• settings — see current hours and off days";
+    return "Doctor commands (just message me):\n• report / today / tomorrow — schedule\n• pdf report — daily report as PDF file\n• add doctor Dr. Ahmed (Dentist) — add a doctor\n• delete doctor Dr. Ahmed — remove a doctor\n• doctors — list all doctors\n• off tomorrow — close bookings for a day\n• on tomorrow — open bookings again\n• available 2pm to 8pm — change clinic hours\n• settings — current hours and off days";
+  }
+  if (isOwner && /^doctors$/.test(low)) {
+    return "Doctors in this clinic:\n" + DOCTORS.map((d, i) => `${i + 1}. ${d}`).join("\n");
+  }
+  if (isOwner && /^add doctor\s+/i.test(t)) {
+    const name = t.replace(/^add doctor\s+/i, "").trim();
+    if (name && !DOCTORS.includes(name)) {
+      DOCTORS.push(name); settings.doctors = DOCTORS; saveSettings();
+      return `Done. ${name} added. Total doctors: ${DOCTORS.length}. Patients can now book with them.`;
+    }
+    return "That doctor is already in the list.";
+  }
+  if (isOwner && /^(delete|remove) doctor\s+/i.test(t)) {
+    const name = t.replace(/^(delete|remove) doctor\s+/i, "").trim().toLowerCase();
+    const before = DOCTORS.length;
+    DOCTORS = DOCTORS.filter(d => !d.toLowerCase().includes(name));
+    settings.doctors = DOCTORS; saveSettings();
+    return DOCTORS.length < before
+      ? `Done. Doctor removed. Total doctors now: ${DOCTORS.length}.`
+      : "I could not find that doctor. Reply *doctors* to see the list.";
+  }
+  if (isOwner && /pdf/.test(low)) {
+    const d = new Date(); if (!/today|aaj/.test(low)) d.setDate(d.getDate() + 1);
+    const ds = parseDate(low) || dstr(d);
+    return { pdf: makePdf(reportLines(ds)), fileName: `clinic-report-${ds}.pdf`, caption: `Daily report ${ds}` };
   }
   if (isOwner && /^settings$/.test(low)) {
     return `Clinic hours slots: ${SLOTS.join(", ")}\nOff days: ${settings.offDates.length ? settings.offDates.join(", ") : "none"}`;
@@ -258,7 +321,11 @@ async function start() {
       if (!from || from.endsWith("@g.us") || from === "status@broadcast") continue;
       if (!text.trim()) continue;
       const reply = handle(from, text);
-      await sock.sendMessage(from, { text: reply });
+      if (reply && typeof reply === "object" && reply.pdf) {
+        await sock.sendMessage(from, { document: reply.pdf, mimetype: "application/pdf", fileName: reply.fileName, caption: reply.caption });
+      } else {
+        await sock.sendMessage(from, { text: reply });
+      }
       console.log("Replied to", from);
     }
   });
