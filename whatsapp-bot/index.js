@@ -9,7 +9,23 @@ import fs from "fs";
 const CLINIC = process.env.CLINIC_NAME || "Dr. Farhan Dental Clinic";
 const OWNER = process.env.OWNER_NUMBER || ""; // e.g. 923001234567 (digits only)
 const DOCTORS = ["Dr. Farhan (Dental Surgeon)", "Dr. Ayesha (Orthodontist)"];
-const SLOTS = ["10:00 AM","11:00 AM","12:00 PM","02:00 PM","03:00 PM","04:00 PM","05:00 PM","06:00 PM"];
+let SLOTS = ["10:00 AM","11:00 AM","12:00 PM","02:00 PM","03:00 PM","04:00 PM","05:00 PM","06:00 PM"];
+// Doctor-managed settings, changed by the owner on WhatsApp, no dashboard needed.
+const SETTINGS_FILE = "settings.json";
+let settings = fs.existsSync(SETTINGS_FILE)
+  ? JSON.parse(fs.readFileSync(SETTINGS_FILE))
+  : { offDates: [], slots: SLOTS };
+SLOTS = settings.slots || SLOTS;
+const saveSettings = () => fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
+function makeSlots(fromH, toH) {
+  const out = [];
+  for (let h = fromH; h < toH; h++) {
+    const ap = h >= 12 ? "PM" : "AM";
+    const hh = h % 12 === 0 ? 12 : h % 12;
+    out.push(`${String(hh).padStart(2, "0")}:00 ${ap}`);
+  }
+  return out;
+}
 const DB = "appointments.json";
 
 let appts = fs.existsSync(DB) ? JSON.parse(fs.readFileSync(DB)) : [];
@@ -26,6 +42,7 @@ function parseDate(t) {
   return null;
 }
 function freeSlots(date) {
+  if (settings.offDates.includes(date)) return [];
   const taken = new Set(appts.filter(a => a.date === date && a.status === "confirmed").map(a => a.doctor + "|" + a.time));
   const out = [];
   DOCTORS.forEach(doc => SLOTS.forEach(tm => { if (!taken.has(doc + "|" + tm)) out.push({ doctor: doc, time: tm }); }));
@@ -84,6 +101,38 @@ function nextQuestion(s) {
 function handle(from, text) {
   const t = text.trim(), low = t.toLowerCase();
   const isOwner = OWNER && from.startsWith(OWNER);
+  if (isOwner && /(^help$|commands|madad)/.test(low)) {
+    return "Doctor commands (just message me):\n• report / today / tomorrow — schedule\n• off tomorrow — close bookings for a day\n• on tomorrow — open bookings again\n• available 2pm to 8pm — change clinic hours\n• settings — see current hours and off days";
+  }
+  if (isOwner && /^settings$/.test(low)) {
+    return `Clinic hours slots: ${SLOTS.join(", ")}\nOff days: ${settings.offDates.length ? settings.offDates.join(", ") : "none"}`;
+  }
+  if (isOwner && /\boff\b|band|chutti|leave/.test(low)) {
+    const d = parseDate(low) || dstr(new Date());
+    if (!settings.offDates.includes(d)) settings.offDates.push(d);
+    saveSettings();
+    return `Done. Bookings are closed for ${d}. Patients will be told no slots are available that day.`;
+  }
+  if (isOwner && /\bon\b|kholo|open/.test(low)) {
+    const d = parseDate(low) || dstr(new Date());
+    settings.offDates = settings.offDates.filter(x => x !== d);
+    saveSettings();
+    return `Done. Bookings are open again for ${d}.`;
+  }
+  if (isOwner && /(available|timing|hours|time change)/.test(low)) {
+    const m = low.match(/(\d{1,2})\s*(am|pm)?\s*(?:to|se|-|–)\s*(\d{1,2})\s*(am|pm)?/);
+    if (m) {
+      let fromH = parseInt(m[1]), toH = parseInt(m[3]);
+      if ((m[2] === "pm" || (!m[2] && fromH <= 8)) && fromH < 12) fromH += 12;
+      if ((m[4] === "pm" || (!m[4] && toH <= 10)) && toH < 12) toH += 12;
+      if (toH > fromH) {
+        SLOTS = makeSlots(fromH, toH);
+        settings.slots = SLOTS; saveSettings();
+        return `Done. Clinic hours updated. New slots: ${SLOTS.join(", ")}`;
+      }
+    }
+    return "Please tell me like: available 2pm to 8pm";
+  }
   if (isOwner && ["report", "today", "tomorrow"].includes(low)) {
     const d = new Date(); if (low !== "today") d.setDate(d.getDate() + 1);
     return scheduleReport(dstr(d));
