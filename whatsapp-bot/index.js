@@ -114,15 +114,17 @@ async function start() {
       else console.log("Logged out. Delete the auth folder and run again.");
     }
   });
-  sock.ev.on("messages.upsert", async ({ messages }) => {
+  sock.ev.on("messages.upsert", async ({ messages, type }) => {
     for (const msg of messages) {
-      if (!msg.message || msg.key.fromMe) continue;
       const from = msg.key.remoteJid;
+      const text = msg.message?.conversation || msg.message?.extendedTextMessage?.text || "";
+      console.log("Incoming:", type, from, "fromMe=" + msg.key.fromMe, JSON.stringify(text));
+      if (!msg.message || msg.key.fromMe) continue;
       if (!from || from.endsWith("@g.us") || from === "status@broadcast") continue;
-      const text = msg.message.conversation || msg.message.extendedTextMessage?.text || "";
       if (!text.trim()) continue;
       const reply = handle(from, text);
       await sock.sendMessage(from, { text: reply });
+      console.log("Replied to", from);
     }
   });
   // Reminder check every minute: message patients 1 hour before their slot.
