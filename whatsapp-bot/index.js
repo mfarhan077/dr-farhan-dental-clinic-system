@@ -96,19 +96,21 @@ async function start() {
       try {
         const code = await sock.requestPairingCode(process.env.PAIRING_NUMBER.replace(/\D/g, ""));
         console.log("\n========================================");
-        console.log("PAIRING CODE:", code);
+        console.log("PAIRING CODE:", code.length === 8 ? code.slice(0,4) + "-" + code.slice(4) : code);
         console.log("WhatsApp > Linked Devices > Link a Device >");
         console.log("Link with phone number instead, then enter this code.");
         console.log("========================================\n");
       } catch (e) { console.log("Pairing code failed, use the QR code instead."); }
-    }, 3000);
+    }, 5000);
   }
   sock.ev.on("connection.update", ({ connection, lastDisconnect, qr }) => {
     if (qr && !process.env.PAIRING_NUMBER) { console.log("\nScan this QR from WhatsApp > Linked Devices:\n"); qrcode.generate(qr, { small: true }); }
     if (connection === "open") console.log("✅ WhatsApp connected. Automation is live.");
     if (connection === "close") {
       const code = lastDisconnect?.error?.output?.statusCode;
-      if (code !== DisconnectReason.loggedOut) start();
+      if (code === DisconnectReason.restartRequired) start();
+      else if (code !== DisconnectReason.loggedOut && state.creds.registered) start();
+      else if (!state.creds.registered) console.log("Pairing did not complete. Delete the auth folder, run again, and enter the new code within 1 minute.");
       else console.log("Logged out. Delete the auth folder and run again.");
     }
   });
