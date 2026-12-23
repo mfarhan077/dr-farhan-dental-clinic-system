@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: dr-farhan-dental-clinic-system
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: CLINIC_NAME
+        value: Dr. Farhan Dental Clinic
+      - key: DOCTORS
+        value: Dr. Farhan
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: OWNER_WHATSAPP
+        sync: false

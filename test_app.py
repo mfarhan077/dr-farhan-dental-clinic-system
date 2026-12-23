@@ -1,0 +1,68 @@
+import os
+import tempfile
+from datetime import datetime, timedelta
+
+os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(), "test.db")
+os.environ["CLINIC_NAME"] = "Test Clinic"
+os.environ["DOCTORS"] = "Dr. Ahmed,Dr. Fatima"
+
+import main
+
+
+def book(number="923001112233"):
+    assert "naam" in main.handle_message(number, "appointment").lower()
+    main.handle_message(number, "Ali Raza")
+    main.handle_message(number, "daant me dard")
+    reply = main.handle_message(number, "kal")
+    assert "Dr. Ahmed" in reply
+    reply = main.handle_message(number, "1")
+    assert "khaali time" in reply
+    reply = main.handle_message(number, "1")
+    assert "confirm" in reply
+    return reply
+
+
+def test_full_booking_flow():
+    book()
+    rows = main.appointments()
+    assert len(rows) == 1
+    assert rows[0]["name"] == "Ali Raza"
+    assert rows[0]["status"] == "booked"
+
+
+def test_slot_not_double_booked():
+    book("923004445556")
+    conn = main.db()
+    slots = [r["slot_start"] for r in conn.execute(
+        "SELECT slot_start FROM appointments WHERE status='booked'")]
+    conn.close()
+    assert len(slots) == len(set(slots))
+
+
+def test_cancel_and_report():
+    reply = main.handle_message("923001112233", "cancel")
+    assert "cancel" in reply.lower()
+    report = main.daily_report()
+    assert "Daily Report" in report
+
+
+def test_reminder_window():
+    conn = main.db()
+    soon = (datetime.now() + timedelta(minutes=50)).isoformat()
+    conn.execute(
+        "INSERT INTO appointments(patient_number,name,problem,doctor,slot_start,created_at) "
+        "VALUES (?,?,?,?,?,?)",
+        ("923009998887", "Sara", "checkup", "Dr. Ahmed", soon, datetime.now().isoformat()),
+    )
+    conn.commit()
+    conn.close()
+    sent = main.run_reminders()
+    assert len(sent) == 1
+    assert main.run_reminders() == []  # dobara nahi jata
+
+
+def test_bad_date():
+    main.handle_message("923007778889", "appointment")
+    main.handle_message("923007778889", "Bilal")
+    main.handle_message("923007778889", "bukhar")
+    assert "samajh nahi" in main.handle_message("923007778889", "xyz")
