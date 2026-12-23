@@ -92,6 +92,8 @@ function handle(from, text) {
   // Natural conversation first: greetings, thanks, common questions.
   if (/^(assalam|salam|aoa|hello|hi|hey|good (morning|afternoon|evening))\b/.test(low) && !s.name && !s.problem) {
     sessions.set(from, s);
+    if (s.lang === "pashto") return `Wa alaikum assalam, ${CLINIC} ta kha raghlast 🦷\nZa staso sara sanga madad kawam? Ka appointment ghwari, khpal num aw da ghakh masala rata wayast.`;
+    if (s.lang === "urdu" || s.lang === "saraiki") return `Wa alaikum assalam, ${CLINIC} me khush amdeed 🦷\nMain aap ki kya madad kar sakta hoon? Appointment chahiye to apna naam aur daant ka masla bata dein.`;
     return `Wa alaikum assalam, and welcome to ${CLINIC} 🦷\nHow can I help you today? If you would like an appointment, just tell me your name and what the dental concern is.`;
   }
   if (/(shukriya|thank|thanks|jazak)/.test(low)) return "You are most welcome. Take care of your smile! 🦷";
@@ -179,6 +181,7 @@ async function start() {
             const form = new FormData();
             form.append("file", new Blob([buf], { type: "audio/ogg" }), "voice.ogg");
             form.append("model", "whisper-1");
+            form.append("response_format", "verbose_json");
             const r = await fetch("https://api.openai.com/v1/audio/transcriptions", {
               method: "POST",
               headers: { Authorization: "Bearer " + process.env.OPENAI_API_KEY },
@@ -186,7 +189,14 @@ async function start() {
             });
             const j = await r.json();
             text = j.text || "";
-            console.log("Voice transcribed:", text);
+            const lang = (j.language || "").toLowerCase();
+            const sess = sessions.get(from) || {};
+            sess.lang = lang.startsWith("ps") || lang.includes("pashto") ? "pashto"
+              : lang.startsWith("ur") || lang.includes("urdu") ? "urdu"
+              : lang.startsWith("sd") || lang.includes("sindhi") ? "saraiki"
+              : "english";
+            sessions.set(from, sess);
+            console.log("Voice transcribed (" + sess.lang + "):", text);
           } catch (e) { console.log("Voice transcription failed:", e.message); }
         }
         if (!text) {
