@@ -8,7 +8,8 @@ A WhatsApp appointment automation system for dental clinics. Patients message th
 - Double-booking prevention, enforced at the database level
 - Patients can cancel or reschedule by replying `cancel` or `reschedule`
 - Automatic reminder one hour before the appointment
-- Daily appointment report for the clinic owner
+- The clinic owner only uses WhatsApp: every evening the system sends tomorrow's full schedule (patient, time, doctor, concern), and the owner can reply `report`, `today`, or `tomorrow` anytime to see the schedule
+- No software, dashboard, or technical setup for the clinic — the system is hosted by the provider and connected to the clinic's WhatsApp number
 - Built-in browser test page with a live appointments table
 - Demo mode: runs and can be fully tested without a WhatsApp token
 
@@ -67,7 +68,7 @@ uvicorn main:app --host 0.0.0.0 --port $PORT
    - Subscribe to the `messages` event.
 5. Schedule two cron jobs (Render Cron or cron-job.org):
    - Every 15 minutes: `POST /reminders/run` — sends the one-hour reminders.
-   - Every night at 9 PM: `POST /report/send` — sends the daily report to the owner.
+   - Every evening at 9 PM: `POST /report/send` — sends tomorrow's complete schedule to the clinic owner on WhatsApp, so the owner knows exactly which patients are coming and at what time.
 
 ### Notes
 

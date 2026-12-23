@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(), "test.db")
 os.environ["CLINIC_NAME"] = "Test Clinic"
 os.environ["DOCTORS"] = "Dr. Ahmed,Dr. Fatima"
+os.environ["OWNER_WHATSAPP"] = "923009990000"
 
 import main
 
@@ -66,3 +67,11 @@ def test_bad_date():
     main.handle_message("923007778889", "Bilal")
     main.handle_message("923007778889", "fever")
     assert "could not understand" in main.handle_message("923007778889", "xyz")
+
+
+def test_owner_whatsapp_commands():
+    # The clinic owner only uses WhatsApp: "report" returns tomorrow's schedule.
+    reply = main.handle_message("923009990000", "report")
+    assert "Tomorrow's Schedule" in reply
+    reply = main.handle_message("923009990000", "today")
+    assert "Today's Schedule" in reply

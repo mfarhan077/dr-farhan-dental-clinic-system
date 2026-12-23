@@ -121,6 +121,16 @@ def handle_message(number: str, text: str) -> str:
     low = text.lower()
     conn = db()
 
+    # Clinic owner commands: the owner only uses WhatsApp, nothing else.
+    # "report" / "tomorrow" -> tomorrow's schedule, "today" -> today's schedule.
+    if OWNER_WHATSAPP and number == OWNER_WHATSAPP and low in (
+        "report", "schedule", "tomorrow", "kal", "today", "aaj",
+    ):
+        conn.close()
+        if low in ("today", "aaj"):
+            return schedule_report(date.today(), "Today's Schedule")
+        return schedule_report(date.today() + timedelta(days=1), "Tomorrow's Schedule")
+
     if low in ("cancel", "appointment cancel", "cancel karo"):
         row = conn.execute(
             "SELECT * FROM appointments WHERE patient_number=? AND status='booked' "
@@ -238,6 +248,28 @@ def send_whatsapp(number: str, text: str) -> bool:
     )
     with urllib.request.urlopen(req, timeout=30) as resp:
         return resp.status in (200, 201)
+
+
+def schedule_report(day: date, title: str) -> str:
+    """Appointment schedule for one day, sent to the clinic owner on WhatsApp."""
+    conn = db()
+    rows = conn.execute(
+        "SELECT * FROM appointments WHERE date(slot_start)=? AND status='booked' "
+        "ORDER BY slot_start",
+        (day.isoformat(),),
+    ).fetchall()
+    conn.close()
+    lines = [
+        f"📋 {CLINIC_NAME} — {title}",
+        f"{day.strftime('%A, %d %B %Y')} · {len(rows)} appointment(s)",
+        "",
+    ]
+    if not rows:
+        lines.append("No appointments booked.")
+    for r in rows:
+        when = datetime.fromisoformat(r["slot_start"]).strftime("%I:%M %p")
+        lines.append(f"• {when} — {r['name']} ({r['doctor']}) · {r['problem']}")
+    return "\n".join(lines)
 
 
 def daily_report(day: date = None) -> str:
@@ -382,8 +414,17 @@ def reminders():
     return {"sent": run_reminders()}
 
 
+@app.get("/report/tomorrow", response_class=PlainTextResponse)
+def report_tomorrow():
+    return schedule_report(date.today() + timedelta(days=1), "Tomorrow's Schedule")
+
+
 @app.post("/report/send")
 def report_send():
+    """Evening job: send tomorrow's schedule to the clinic owner on WhatsApp."""
+    report_text = schedule_report(
+        date.today() + timedelta(days=1), "Tomorrow's Schedule"
+    )
     if OWNER_WHATSAPP:
-        send_whatsapp(OWNER_WHATSAPP, daily_report())
-    return {"ok": True, "report": daily_report()}
+        send_whatsapp(OWNER_WHATSAPP, report_text)
+    return {"ok": True, "report": report_text}
