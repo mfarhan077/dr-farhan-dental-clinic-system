@@ -202,7 +202,14 @@ function handle(from, text) {
   }
   let s = sessions.get(from) || {};
   // Natural conversation first: greetings, thanks, common questions.
-  if (/^(assalam|salam|aoa|hello|hi|hey|good (morning|afternoon|evening))/.test(low) && !s.name && !s.problem) {
+  if (/(your name|tumhara naam|aap ka naam|who are you|kaun ho)/.test(low)) {
+    return `I am the appointment assistant of ${CLINIC}. I help patients book, cancel and reschedule appointments. How can I help you?`;
+  }
+  if (/^(assalam|salam|aoa|hello|hi|hey|good (morning|afternoon|evening))/.test(low)) {
+    if (s.name || s.problem) {
+      const q = nextQuestion(s);
+      return "Wa alaikum assalam! " + (q || "How can I help you?");
+    }
     sessions.set(from, s);
     if (s.lang === "pashto") return `Wa alaikum assalam, ${CLINIC} ta kha raghlast 🦷\nZa staso sara sanga madad kawam? Ka appointment ghwari, khpal num aw da ghakh masala rata wayast.`;
     if (s.lang === "urdu" || s.lang === "saraiki") return `Wa alaikum assalam, ${CLINIC} me khush amdeed 🦷\nMain aap ki kya madad kar sakta hoon? Appointment chahiye to apna naam aur daant ka masla bata dein.`;
