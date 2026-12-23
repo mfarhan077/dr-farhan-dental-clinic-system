@@ -50,6 +50,36 @@
   .feat div{background:#f2f8f6;border-radius:12px;padding:12px;font-size:13.5px}
   .feat b{color:#0b4f46;display:block;margin-bottom:2px}
   footer{text-align:center;color:rgba(255,255,255,.75);font-size:12.5px;padding:0 18px 26px}
+
+/* Animations & transitions */
+@keyframes fadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes popIn{0%{opacity:0;transform:translateY(10px) scale(.96)}60%{transform:translateY(-2px) scale(1.01)}100%{opacity:1;transform:none}}
+@keyframes chipIn{from{opacity:0;transform:translateY(8px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes pulseDot{0%{box-shadow:0 0 0 0 rgba(37,211,102,.55)}70%{box-shadow:0 0 0 8px rgba(37,211,102,0)}100%{box-shadow:0 0 0 0 rgba(37,211,102,0)}}
+@keyframes shimmer{from{background-position:-200% 0}to{background-position:200% 0}}
+@keyframes rowFlash{0%{background:#fff3c4}100%{background:transparent}}
+@keyframes spinSlow{to{transform:rotate(360deg)}}
+header{animation:fadeUp .7s ease both}
+.stat{animation:fadeUp .7s ease both;transition:transform .25s ease,box-shadow .25s ease}
+.stat:hover{transform:translateY(-4px);box-shadow:0 16px 36px rgba(0,0,0,.28)}
+.stats .stat:nth-child(2){animation-delay:.1s}.stats .stat:nth-child(3){animation-delay:.2s}
+.phone{animation:fadeUp .8s .15s ease both;transition:transform .35s ease}
+.phone:hover{transform:translateY(-3px)}
+.panel{animation:fadeUp .8s .25s ease both}
+.msg{animation:popIn .38s cubic-bezier(.2,.9,.3,1.2) both}
+.chip{animation:chipIn .35s ease both;transition:all .2s ease}
+.chip:active{transform:scale(.94)}
+.btn{transition:all .22s ease}.btn:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.3)}.btn:active{transform:scale(.97)}
+.send{transition:all .2s ease}.send:hover{transform:scale(1.08) rotate(-6deg)}.send:active{transform:scale(.92)}
+.avatar{animation:floaty 3.2s ease-in-out infinite}
+.wa-head span{animation:pulseDot 2s infinite}
+h1{background:linear-gradient(90deg,#fff,#ffe9a8,#fff);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shimmer 5s linear infinite}
+tbody tr{transition:background .3s ease}tbody tr:hover{background:#f2f8f5}
+tr.new-row{animation:rowFlash 1.6s ease both}
+#chat{scroll-behavior:smooth}
+.feature{transition:all .25s ease}.feature:hover{transform:translateY(-4px);border-color:#d4af37}
+input{transition:border-color .2s ease,box-shadow .2s ease}input:focus{outline:none;border-color:#0a5c50;box-shadow:0 0 0 3px rgba(10,92,80,.18)}
 </style>
 </head>
 <body>
