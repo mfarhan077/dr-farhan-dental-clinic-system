@@ -170,48 +170,107 @@ input{transition:border-color .2s ease,box-shadow .2s ease}input:focus{outline:n
 <footer>Demo by Farhan Zafar · Flutter &amp; AI/ML Developer · This demo is not yet connected to a live WhatsApp number.</footer>
 
 <script>
-// Static demo engine: full booking flow in the browser, no server needed.
+// Web test engine: same natural conversation as the WhatsApp automation.
 (function(){
- const DOCTORS=["Dr. Farhan (Dental Surgeon)","Dr. Ayesha (Orthodontist)"];
- const SLOTS=["10:00 AM","11:00 AM","12:00 PM","02:00 PM","03:00 PM","04:00 PM","05:00 PM","06:00 PM"];
+ let DOCTORS=["Dr. Farhan (Dental Surgeon)","Dr. Ayesha (Orthodontist)"];
+ let SLOTS=["10:00 AM","11:00 AM","12:00 PM","02:00 PM","03:00 PM","04:00 PM","05:00 PM","06:00 PM"];
  let appts=[]; try{appts=JSON.parse(localStorage.getItem("clinic_demo_appts")||"[]")}catch(e){}
- let sess={};
+ let offDates=[]; let sess={};
  const save=()=>{try{localStorage.setItem("clinic_demo_appts",JSON.stringify(appts))}catch(e){}};
  const dstr=d=>d.toISOString().slice(0,10);
  function parseDate(t){t=t.toLowerCase();const now=new Date();
-   if(t.includes("today"))return dstr(now);
-   if(t.includes("tomorrow")){now.setDate(now.getDate()+1);return dstr(now);}
+   if(t.includes("today")||t.includes("aaj"))return dstr(now);
+   if(t.includes("tomorrow")||/\bkal\b/.test(t)){now.setDate(now.getDate()+1);return dstr(now);}
+   if(t.includes("parso")){now.setDate(now.getDate()+2);return dstr(now);}
    const m=t.match(/(\d{1,2})[-\/](\d{1,2})/);if(m)return now.getFullYear()+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0");
    return null;}
- function freeSlots(date){const taken=new Set(appts.filter(a=>a.date===date&&a.status==="confirmed").map(a=>a.doctor+"|"+a.time));
+ function freeSlots(date){if(offDates.includes(date))return[];
+   const taken=new Set(appts.filter(a=>a.date===date&&a.status==="confirmed").map(a=>a.doctor+"|"+a.time));
    const out=[];DOCTORS.forEach(doc=>SLOTS.forEach(tm=>{if(!taken.has(doc+"|"+tm))out.push({doctor:doc,time:tm})}));return out;}
+ function extract(s,text){const t=text.trim(),low=t.toLowerCase();
+   const nm=t.match(/(?:my name is|mera naam|mera name|main|i am|i'm)\s+([A-Za-z][A-Za-z ]{1,30}?)(?:\s+hai|\s+hoon|\s+hu|,|\.|$)/i);
+   if(nm&&!s.name)s.name=nm[1].trim();
+   const concerns=[[/tooth ?pain|daant.*dard|dard|pain/i,"Tooth Pain"],[/clean|saaf|safai/i,"Cleaning"],[/fill|bharai/i,"Filling"],[/root canal/i,"Root Canal"],[/brace/i,"Braces Checkup"],[/whiten|safed/i,"Teeth Whitening"],[/extract|nikal/i,"Extraction"],[/checkup|check ?up/i,"Checkup"]];
+   for(const [re,label] of concerns)if(re.test(low)&&!s.problem)s.problem=label;
+   if(!s.date){const d=parseDate(low);if(d)s.date=d;}
+   const tm=low.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm|baje)?/);
+   if(tm&&/(am|pm|baje|:)/.test(tm[0])){let h=parseInt(tm[1]);
+     if(tm[3]==="pm"&&h<12)h+=12; if(tm[3]==="baje"&&h>=1&&h<=8)h+=12;
+     const label=SLOTS.find(x=>{const m2=x.match(/(\d{1,2}):\d{2}\s*(AM|PM)/);let H=parseInt(m2[1]);if(m2[2]==="PM"&&H<12)H+=12;return H===h;});
+     if(label&&!s.time)s.time=label;}
+   return s;}
+ function nextQ(s){
+   if(!s.name)return "May I have your full name, please?";
+   if(!s.problem)return "Thank you, "+s.name+". What is the dental concern? For example tooth pain, cleaning, or filling.";
+   if(!s.date)return "Which date suits you? You can say today, tomorrow, kal, or a date like 26-12.";
+   const free=freeSlots(s.date);
+   if(!free.length)return "Sorry, no slots are available on "+s.date+". Would another date work for you?";
+   s.options=free.slice(0,8);
+   if(s.time&&s.options.find(o=>o.time===s.time))return null;
+   return "Here are the available slots on "+s.date+":\n"+s.options.map((o,i)=>(i+1)+". "+o.doctor+" \u2014 "+o.time).join("\n")+"\nReply with a number, or just tell me the time you prefer.";}
  function chat(text){
    const t=text.trim(),low=t.toLowerCase();
-   if(low==="cancel"&&sess.last){const a=appts.find(x=>x.id===sess.last);if(a)a.status="cancelled";save();sess={};return "Your appointment has been cancelled. Reply 'appointment' to book again.";}
-   if(low==="reschedule"&&sess.last){const a=appts.find(x=>x.id===sess.last);if(a)a.status="cancelled";save();sess={step:"date",name:a?a.name:"",problem:a?a.problem:""};return "No problem. Which date would you like instead? Reply today, tomorrow, or a date like 26-12.";}
-   if(!sess.step){sess={step:"name"};return "Welcome to Dr. Farhan Dental Clinic \uD83E\uDDB7\nMay I have your full name, please?";}
-   if(sess.step==="name"){sess.name=t;sess.step="problem";return "Thank you, "+t+". What is the dental concern? (e.g. Tooth Pain, Cleaning, Filling)";}
-   if(sess.step==="problem"){sess.problem=t;sess.step="date";return "Which date would you like? Reply today, tomorrow, or a date like 26-12.";}
-   if(sess.step==="date"){const d=parseDate(t);if(!d)return "Please reply today, tomorrow, or a date like 26-12.";
-     sess.date=d;sess.options=freeSlots(d).slice(0,8);sess.step="slot";
-     if(!sess.options.length){sess={};return "Sorry, all slots are booked for that date. Reply 'appointment' to try another date.";}
-     return "Available slots on "+d+":\n"+sess.options.map((o,i)=>(i+1)+". "+o.doctor+" \u2014 "+o.time).join("\n")+"\nReply with the number of your preferred slot.";}
-   if(sess.step==="slot"){const o=sess.options&&sess.options[parseInt(t)-1];
-     if(!o)return "Please reply with the number of your preferred slot.";
-     const a={id:Date.now(),name:sess.name,problem:sess.problem,date:sess.date,time:o.time,doctor:o.doctor,status:"confirmed"};
-     appts.push(a);save();sess={last:a.id};
-     return "\u2705 Appointment confirmed!\nName: "+a.name+"\nConcern: "+a.problem+"\nDoctor: "+a.doctor+"\nDate: "+a.date+"\nTime: "+a.time+"\nWe will remind you 1 hour before. Reply 'cancel' or 'reschedule' to change it.";}
-   sess={};return "Reply 'appointment' to book.";}
+   if(/^help$/.test(low))return "Doctor commands:\n\u2022 report / today / tomorrow\n\u2022 pdf report today\n\u2022 add doctor Dr. Ahmed (Dentist)\n\u2022 delete doctor Dr. Ahmed\n\u2022 doctors\n\u2022 off tomorrow / on tomorrow\n\u2022 available 2pm to 8pm\n\u2022 settings";
+   if(/^doctors$/.test(low))return "Doctors in this clinic:\n"+DOCTORS.map((d,i)=>(i+1)+". "+d).join("\n");
+   if(/^add doctor\s+/i.test(t)){const n=t.replace(/^add doctor\s+/i,"").trim();
+     if(n&&!DOCTORS.includes(n)){DOCTORS.push(n);return "Done. "+n+" added. Total doctors: "+DOCTORS.length;}
+     return "That doctor is already in the list.";}
+   if(/^(delete|remove) doctor\s+/i.test(t)){const n=t.replace(/^(delete|remove) doctor\s+/i,"").trim().toLowerCase();
+     const b=DOCTORS.length;DOCTORS=DOCTORS.filter(d=>!d.toLowerCase().includes(n));
+     return DOCTORS.length<b?"Done. Doctor removed. Total doctors now: "+DOCTORS.length:"I could not find that doctor. Reply doctors to see the list.";}
+   if(/\boff\b|band|chutti/.test(low)){const d=parseDate(low)||dstr(new Date());
+     if(!offDates.includes(d))offDates.push(d);return "Done. Bookings are closed for "+d+".";}
+   if(/\bon\b|kholo/.test(low)){const d=parseDate(low)||dstr(new Date());
+     offDates=offDates.filter(x=>x!==d);return "Done. Bookings are open again for "+d+".";}
+   if(/(available|timing|hours)/.test(low)&&/\d/.test(low)){const m=low.match(/(\d{1,2})\s*(am|pm)?\s*(?:to|se|-)\s*(\d{1,2})\s*(am|pm)?/);
+     if(m){let f=parseInt(m[1]),to=parseInt(m[3]);
+       if((m[2]==="pm"||(!m[2]&&f<=8))&&f<12)f+=12;
+       if((m[4]==="pm"||(!m[4]&&to<=10))&&to<12)to+=12;
+       if(to>f){SLOTS=[];for(let h=f;h<to;h++){const ap=h>=12?"PM":"AM";const hh=h%12===0?12:h%12;SLOTS.push(String(hh).padStart(2,"0")+":00 "+ap);}
+         return "Done. Clinic hours updated. New slots: "+SLOTS.join(", ");}}
+     return "Please tell me like: available 2pm to 8pm";}
+   if(/^settings$/.test(low))return "Clinic slots: "+SLOTS.join(", ")+"\nOff days: "+(offDates.length?offDates.join(", "):"none")+"\nDoctors: "+DOCTORS.length;
+   if(/pdf/.test(low)){const ds=parseDate(low)||dstr(new Date());
+     const list=appts.filter(a=>a.date===ds&&a.status==="confirmed");
+     const txt="Dr. Farhan Dental Clinic - Daily Report "+ds+"\nTotal patients: "+list.length+"\n\n"+
+       DOCTORS.map(doc=>{const mine=list.filter(a=>a.doctor===doc);
+         return doc+": "+mine.length+" patients\n"+(mine.length?mine.map(a=>"  "+a.time+" - "+a.name+" - "+a.problem).join("\n"):"  No patients");}).join("\n\n");
+     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"text/plain"}));
+     a.download="clinic-report-"+ds+".txt";a.click();
+     return "Report downloaded for "+ds+". Total patients: "+list.length+". (On WhatsApp this arrives as a PDF file.)";}
+   if(/(your name|tumhara naam|who are you)/.test(low))
+     return "I am the appointment assistant of Dr. Farhan Dental Clinic. I help patients book, cancel and reschedule appointments. How can I help you?";
+   if(/^(assalam|salam|aoa|hello|hi|hey)/.test(low)){
+     if(sess.name||sess.problem){const q=nextQ(sess);return "Wa alaikum assalam! "+(q||"How can I help you?");}
+     return "Wa alaikum assalam, and welcome to Dr. Farhan Dental Clinic \uD83E\uDDB7\nHow can I help you today? If you would like an appointment, just tell me your name and what the dental concern is.";}
+   if(/(shukriya|thank|thanks|jazak)/.test(low))return "You are most welcome. Take care of your smile! \uD83E\uDDB7";
+   if(/(price|fee|charge|kitne|rate|cost)/.test(low))
+     return "Fees depend on the treatment, and the doctor confirms the exact cost after a checkup. Would you like me to book a checkup for you?";
+   if(/(timing|open|close|khulta|hours)/.test(low))
+     return "We are open Monday to Saturday. Current slots: "+SLOTS.join(", ")+". Would you like me to book one for you?";
+   if(low==="cancel"&&sess.last){const a=appts.find(x=>x.id===sess.last);if(a)a.status="cancelled";save();sess={};
+     return "No problem, your appointment has been cancelled. Whenever you are ready, just message me and I will book a new one.";}
+   if(low==="reschedule"&&sess.last){const a=appts.find(x=>x.id===sess.last);if(a)a.status="cancelled";save();
+     sess={name:a?a.name:"",problem:a?a.problem:""};return "Of course. Which date and time would suit you better?";}
+   if(sess.options&&/^\d{1,2}$/.test(t)){const o=sess.options[parseInt(t)-1];if(o){sess.doctor=o.doctor;sess.time=o.time;}}
+   sess=extract(sess,t);
+   if(!sess.name&&sess.askedName&&/^[A-Za-z][A-Za-z ]{1,40}$/.test(t))sess.name=t;
+   if(!sess.problem&&sess.name&&sess.askedProblem&&t.length>2&&!sess.date)sess.problem=t;
+   const q=nextQ(sess);
+   if(q){sess.askedName=!sess.name;sess.askedProblem=!!sess.name&&!sess.problem;return q;}
+   const chosen=sess.options.find(o=>o.time===sess.time)||sess.options[0];
+   const a={id:Date.now(),name:sess.name,problem:sess.problem,date:sess.date,time:chosen.time,doctor:chosen.doctor,status:"confirmed"};
+   appts.push(a);save();sess={last:a.id};
+   return "\u2705 All set, "+a.name+"! Your appointment is confirmed.\nConcern: "+a.problem+"\nDoctor: "+a.doctor+"\nDate: "+a.date+"\nTime: "+a.time+"\nI will remind you 1 hour before. Reply cancel or reschedule to change it.";}
  const realFetch=window.fetch.bind(window);
- window.fetch=async function(url,opts){
-   opts=opts||{}; const u=String(url);
+ window.fetch=async function(url,opts){opts=opts||{};const u=String(url);
    const json=o=>new Response(JSON.stringify(o),{headers:{"Content-Type":"application/json"}});
-   if(u.endsWith("/chat")){const body=JSON.parse(opts.body||"{}");return json({reply:chat(body.text||"")});}
+   if(u.endsWith("/chat")){const b=JSON.parse(opts.body||"{}");return json({reply:chat(b.text||"")});}
    if(u.endsWith("/appointments"))return json({appointments:appts.filter(a=>a.status==="confirmed")});
    if(u.endsWith("/report/tomorrow")){const d=new Date();d.setDate(d.getDate()+1);const ds=dstr(d);
      const list=appts.filter(a=>a.date===ds&&a.status==="confirmed");
      return json({report:"Tomorrow's Schedule \u2014 Dr. Farhan Dental Clinic\n"+(list.length?list.map(a=>"\u2022 "+a.time+" \u2014 "+a.name+" ("+a.problem+") with "+a.doctor).join("\n"):"No appointments booked yet.")});}
-   if(u.endsWith("/demo/reset")){appts=[];sess={};save();return json({ok:true});}
+   if(u.endsWith("/demo/reset")){appts=[];sess={};offDates=[];save();return json({ok:true});}
    return realFetch(url,opts);};
 })();
 </script>
