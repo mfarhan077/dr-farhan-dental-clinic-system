@@ -170,6 +170,52 @@ input{transition:border-color .2s ease,box-shadow .2s ease}input:focus{outline:n
 <footer>Demo by Farhan Zafar · Flutter &amp; AI/ML Developer · This demo is not yet connected to a live WhatsApp number.</footer>
 
 <script>
+// Static demo engine: full booking flow in the browser, no server needed.
+(function(){
+ const DOCTORS=["Dr. Farhan (Dental Surgeon)","Dr. Ayesha (Orthodontist)"];
+ const SLOTS=["10:00 AM","11:00 AM","12:00 PM","02:00 PM","03:00 PM","04:00 PM","05:00 PM","06:00 PM"];
+ let appts=[]; try{appts=JSON.parse(localStorage.getItem("clinic_demo_appts")||"[]")}catch(e){}
+ let sess={};
+ const save=()=>{try{localStorage.setItem("clinic_demo_appts",JSON.stringify(appts))}catch(e){}};
+ const dstr=d=>d.toISOString().slice(0,10);
+ function parseDate(t){t=t.toLowerCase();const now=new Date();
+   if(t.includes("today"))return dstr(now);
+   if(t.includes("tomorrow")){now.setDate(now.getDate()+1);return dstr(now);}
+   const m=t.match(/(\d{1,2})[-\/](\d{1,2})/);if(m)return now.getFullYear()+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0");
+   return null;}
+ function freeSlots(date){const taken=new Set(appts.filter(a=>a.date===date&&a.status==="confirmed").map(a=>a.doctor+"|"+a.time));
+   const out=[];DOCTORS.forEach(doc=>SLOTS.forEach(tm=>{if(!taken.has(doc+"|"+tm))out.push({doctor:doc,time:tm})}));return out;}
+ function chat(text){
+   const t=text.trim(),low=t.toLowerCase();
+   if(low==="cancel"&&sess.last){const a=appts.find(x=>x.id===sess.last);if(a)a.status="cancelled";save();sess={};return "Your appointment has been cancelled. Reply 'appointment' to book again.";}
+   if(low==="reschedule"&&sess.last){const a=appts.find(x=>x.id===sess.last);if(a)a.status="cancelled";save();sess={step:"date",name:a?a.name:"",problem:a?a.problem:""};return "No problem. Which date would you like instead? Reply today, tomorrow, or a date like 26-12.";}
+   if(!sess.step){sess={step:"name"};return "Welcome to Dr. Farhan Dental Clinic \uD83E\uDDB7\nMay I have your full name, please?";}
+   if(sess.step==="name"){sess.name=t;sess.step="problem";return "Thank you, "+t+". What is the dental concern? (e.g. Tooth Pain, Cleaning, Filling)";}
+   if(sess.step==="problem"){sess.problem=t;sess.step="date";return "Which date would you like? Reply today, tomorrow, or a date like 26-12.";}
+   if(sess.step==="date"){const d=parseDate(t);if(!d)return "Please reply today, tomorrow, or a date like 26-12.";
+     sess.date=d;sess.options=freeSlots(d).slice(0,8);sess.step="slot";
+     if(!sess.options.length){sess={};return "Sorry, all slots are booked for that date. Reply 'appointment' to try another date.";}
+     return "Available slots on "+d+":\n"+sess.options.map((o,i)=>(i+1)+". "+o.doctor+" \u2014 "+o.time).join("\n")+"\nReply with the number of your preferred slot.";}
+   if(sess.step==="slot"){const o=sess.options&&sess.options[parseInt(t)-1];
+     if(!o)return "Please reply with the number of your preferred slot.";
+     const a={id:Date.now(),name:sess.name,problem:sess.problem,date:sess.date,time:o.time,doctor:o.doctor,status:"confirmed"};
+     appts.push(a);save();sess={last:a.id};
+     return "\u2705 Appointment confirmed!\nName: "+a.name+"\nConcern: "+a.problem+"\nDoctor: "+a.doctor+"\nDate: "+a.date+"\nTime: "+a.time+"\nWe will remind you 1 hour before. Reply 'cancel' or 'reschedule' to change it.";}
+   sess={};return "Reply 'appointment' to book.";}
+ const realFetch=window.fetch.bind(window);
+ window.fetch=async function(url,opts){
+   opts=opts||{}; const u=String(url);
+   const json=o=>new Response(JSON.stringify(o),{headers:{"Content-Type":"application/json"}});
+   if(u.endsWith("/chat")){const body=JSON.parse(opts.body||"{}");return json({reply:chat(body.text||"")});}
+   if(u.endsWith("/appointments"))return json({appointments:appts.filter(a=>a.status==="confirmed")});
+   if(u.endsWith("/report/tomorrow")){const d=new Date();d.setDate(d.getDate()+1);const ds=dstr(d);
+     const list=appts.filter(a=>a.date===ds&&a.status==="confirmed");
+     return json({report:"Tomorrow's Schedule \u2014 Dr. Farhan Dental Clinic\n"+(list.length?list.map(a=>"\u2022 "+a.time+" \u2014 "+a.name+" ("+a.problem+") with "+a.doctor).join("\n"):"No appointments booked yet.")});}
+   if(u.endsWith("/demo/reset")){appts=[];sess={};save();return json({ok:true});}
+   return realFetch(url,opts);};
+})();
+</script>
+<script>
 const chat=document.getElementById('chat'),t=document.getElementById('t'),chips=document.getElementById('chips');
 const NUM='923001234567';
 function now(){return new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}
