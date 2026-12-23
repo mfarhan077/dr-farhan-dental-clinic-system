@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__CLINIC__ — WhatsApp Appointment System</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:linear-gradient(160deg,#062e2a,#0b4f46 55%,#0e6b5c);min-height:100vh;color:#123}
+  .top{max-width:1120px;margin:0 auto;padding:26px 18px 6px;color:#fff;text-align:center}
+  .badge{display:inline-block;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);padding:5px 14px;border-radius:999px;font-size:12px;letter-spacing:1.5px;text-transform:uppercase}
+  .top h1{font-size:clamp(26px,4.5vw,40px);margin:12px 0 6px;font-weight:800}
+  .top p{opacity:.88;font-size:15px;max-width:640px;margin:0 auto}
+  .stats{max-width:1120px;margin:20px auto 0;padding:0 18px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .stat{background:rgba(255,255,255,.96);border-radius:16px;padding:16px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .stat b{font-size:30px;color:#0b6e5d;display:block}
+  .stat span{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#678}
+  .grid{max-width:1120px;margin:18px auto;padding:0 18px 30px;display:grid;grid-template-columns:400px 1fr;gap:18px;align-items:start}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,1fr)}}
+  .phone{background:#111;border-radius:38px;padding:12px;box-shadow:0 24px 60px rgba(0,0,0,.45);max-width:400px;margin:0 auto;width:100%}
+  .screen{background:#ece5dd;border-radius:28px;overflow:hidden;display:flex;flex-direction:column;height:620px}
+  .wa-head{background:#075e54;color:#fff;padding:14px 16px;display:flex;gap:12px;align-items:center}
+  .avatar{width:42px;height:42px;border-radius:50%;background:#25d366;display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
+  .wa-head b{font-size:16px;display:block}
+  .wa-head small{opacity:.85}
+  #chat{flex:1;overflow-y:auto;padding:14px 12px;background-image:radial-gradient(rgba(0,0,0,.045) 1px,transparent 1px);background-size:18px 18px}
+  .msg{max-width:84%;padding:9px 12px 7px;border-radius:12px;margin:7px 0;white-space:pre-wrap;font-size:14.5px;line-height:1.45;box-shadow:0 1px 2px rgba(0,0,0,.12);animation:pop .25s ease}
+  @keyframes pop{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+  .me{background:#dcf8c6;margin-left:auto;border-top-right-radius:2px}
+  .bot{background:#fff;border-top-left-radius:2px}
+  .time{display:block;text-align:right;font-size:10.5px;color:#8a9;margin-top:3px}
+  #chips{display:flex;flex-wrap:wrap;gap:7px;padding:8px 12px 2px}
+  .chip{background:#fff;border:1.5px solid #25d366;color:#075e54;padding:7px 13px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer}
+  .chip:hover{background:#25d366;color:#fff}
+  .composer{display:flex;gap:8px;padding:10px 12px 14px;align-items:center}
+  .composer input{flex:1;padding:13px 16px;border:0;border-radius:999px;font-size:15px;outline:none;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+  .send{width:48px;height:48px;border-radius:50%;border:0;background:#25d366;color:#fff;font-size:19px;cursor:pointer;flex:none;box-shadow:0 4px 14px rgba(37,211,102,.5)}
+  .card{background:rgba(255,255,255,.97);border-radius:20px;padding:20px;box-shadow:0 14px 40px rgba(0,0,0,.28);margin-bottom:16px}
+  .card h2{font-size:18px;color:#0b4f46;margin-bottom:4px}
+  .card .sub{font-size:13px;color:#678;margin-bottom:14px}
+  .btn{background:#0b6e5d;color:#fff;border:0;padding:13px 20px;border-radius:12px;font-weight:700;font-size:15px;cursor:pointer;width:100%}
+  .btn.alt{background:#fff;color:#0b6e5d;border:2px solid #0b6e5d;margin-top:9px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{text-align:left;color:#678;font-size:11px;letter-spacing:1px;text-transform:uppercase;padding:8px 6px;border-bottom:2px solid #e6efec}
+  td{padding:10px 6px;border-bottom:1px solid #eef3f1}
+  .pill{background:#e3f6ee;color:#0b6e5d;font-weight:700;font-size:11px;padding:3px 10px;border-radius:999px}
+  .pill.off{background:#fdecec;color:#b33}
+  .report{background:#0d2b27;color:#d9f5e8;border-radius:14px;padding:16px;font-family:ui-monospace,Consolas,monospace;font-size:13.5px;white-space:pre-wrap;line-height:1.55}
+  .feat{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .feat div{background:#f2f8f6;border-radius:12px;padding:12px;font-size:13.5px}
+  .feat b{color:#0b4f46;display:block;margin-bottom:2px}
+  footer{text-align:center;color:rgba(255,255,255,.75);font-size:12.5px;padding:0 18px 26px}
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="badge">Live Demo</span>
+  <h1>__CLINIC__</h1>
+  <p>WhatsApp Appointment System — patients book on WhatsApp, the clinic owner simply receives the schedule. No software to install, nothing to run.</p>
+</div>
+
+<div class="stats">
+  <div class="stat"><b id="st-today">0</b><span>Today</span></div>
+  <div class="stat"><b id="st-tomorrow">0</b><span>Tomorrow</span></div>
+  <div class="stat"><b id="st-total">0</b><span>Total Booked</span></div>
+</div>
+
+<div class="grid">
+  <div class="phone"><div class="screen">
+    <div class="wa-head">
+      <div class="avatar">🦷</div>
+      <div><b>__CLINIC__</b><small>online · replies instantly</small></div>
+    </div>
+    <div id="chat"></div>
+    <div id="chips"></div>
+    <div class="composer">
+      <input id="t" placeholder="Type a message" autocomplete="off">
+      <button class="send" onclick="send()">➤</button>
+    </div>
+  </div></div>
+
+  <div>
+    <div class="card">
+      <h2>▶ One-Tap Live Demo</h2>
+      <p class="sub">Watch a complete patient booking happen automatically, exactly as it works on WhatsApp.</p>
+      <button class="btn" onclick="autoDemo()">Run Auto Demo</button>
+      <button class="btn alt" onclick="resetDemo()">Reset Demo</button>
+    </div>
+
+    <div class="card">
+      <h2>📅 Clinic Schedule — Live</h2>
+      <p class="sub">Every booking appears here the moment the patient confirms on WhatsApp.</p>
+      <table>
+        <thead><tr><th>Date &amp; Time</th><th>Patient</th><th>Concern</th><th>Doctor</th><th>Status</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>📋 Owner's WhatsApp Report</h2>
+      <p class="sub">Sent to the clinic owner every evening — tomorrow's complete schedule. The owner can also reply “report” anytime.</p>
+      <div class="report" id="report">Loading…</div>
+    </div>
+
+    <div class="card">
+      <h2>Why Clinics Love It</h2>
+      <p class="sub">Built for busy clinics that run on WhatsApp.</p>
+      <div class="feat">
+        <div><b>24/7 Booking</b>Patients book anytime, even after clinic hours.</div>
+        <div><b>No Double Booking</b>A booked time can never be given to two patients.</div>
+        <div><b>Smart Reminders</b>Patients are reminded one hour before their visit.</div>
+        <div><b>Zero Effort</b>The owner only checks WhatsApp once a day.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>Demo by Farhan Zafar · Flutter &amp; AI/ML Developer · This demo is not yet connected to a live WhatsApp number.</footer>
+
+<script>
+const chat=document.getElementById('chat'),t=document.getElementById('t'),chips=document.getElementById('chips');
+const NUM='923001234567';
+function now(){return new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}
+function add(txt,cls){
+  const d=document.createElement('div');d.className='msg '+cls;
+  d.innerHTML=txt.replace(/</g,'&lt;').replace(/\n/g,'<br>')+'<span class="time">'+now()+(cls==='me'?' ✓✓':'')+'</span>';
+  chat.appendChild(d);chat.scrollTop=chat.scrollHeight;
+}
+function setChips(list){
+  chips.innerHTML='';
+  list.forEach(c=>{
+    const b=document.createElement('button');b.className='chip';b.textContent=c.label;
+    b.onclick=()=>sendText(c.value);chips.appendChild(b);
+  });
+}
+function chipsFor(reply){
+  const opts=[...reply.matchAll(/^(\d+)\.\s+(.+)$/gm)].map(m=>({label:m[2].trim(),value:m[1]}));
+  if(opts.length) return opts;
+  if(/dental concern/i.test(reply)) return ['Tooth Pain','Cleaning','Filling','Root Canal','Braces Checkup'].map(x=>({label:x,value:x}));
+  if(/Which date/i.test(reply)) return [{label:'Today',value:'today'},{label:'Tomorrow',value:'tomorrow'}];
+  if(/confirmed/i.test(reply)) return [{label:'Book Another',value:'appointment'},{label:'Cancel',value:'cancel'},{label:'Reschedule',value:'reschedule'}];
+  return [];
+}
+async function load(){
+  const data=await (await fetch('/appointments')).json();
+  const today=new Date().toISOString().slice(0,10);
+  const tom=new Date(Date.now()+864e5).toISOString().slice(0,10);
+  const booked=data.filter(a=>a.status==='booked');
+  document.getElementById('st-today').textContent=booked.filter(a=>a.slot_start.startsWith(today)).length;
+  document.getElementById('st-tomorrow').textContent=booked.filter(a=>a.slot_start.startsWith(tom)).length;
+  document.getElementById('st-total').textContent=booked.length;
+  document.getElementById('rows').innerHTML=data.map(a=>{
+    const d=new Date(a.slot_start);
+    const when=d.toLocaleDateString([], {day:'numeric',month:'short'})+' · '+d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+    return '<tr><td><b>'+when+'</b></td><td>'+a.name+'</td><td>'+a.problem+'</td><td>'+a.doctor+'</td><td><span class="pill'+(a.status==='booked'?'':' off')+'">'+a.status+'</span></td></tr>';
+  }).join('')||'<tr><td colspan="5" style="color:#89a">No appointments yet — run the auto demo or book from the chat.</td></tr>';
+  document.getElementById('report').textContent=await (await fetch('/report/tomorrow')).text();
+}
+async function sendText(text){
+  add(text,'me');setChips([]);
+  const typing=document.createElement('div');typing.className='msg bot';typing.textContent='typing…';
+  chat.appendChild(typing);chat.scrollTop=chat.scrollHeight;
+  const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({number:NUM,text})});
+  const d=await r.json();
+  await new Promise(res=>setTimeout(res,650));
+  typing.remove();add(d.reply,'bot');setChips(chipsFor(d.reply));load();
+}
+function send(){const v=t.value.trim();if(!v)return;t.value='';sendText(v)}
+t.addEventListener('keydown',e=>{if(e.key==='Enter')send()});
+async function autoDemo(){
+  const steps=['appointment','Ahmed Khan','Tooth Pain','tomorrow','1','1'];
+  for(const s of steps){await sendText(s);await new Promise(r=>setTimeout(r,900));}
+}
+async function resetDemo(){
+  await fetch('/demo/reset',{method:'POST'});
+  chat.innerHTML='';welcome();load();
+}
+function welcome(){
+  add('Welcome to __CLINIC__ 🦷\nTap “Book an Appointment” below and see how patients book in under a minute.','bot');
+  setChips([{label:'📅 Book an Appointment',value:'appointment'}]);
+}
+welcome();load();setInterval(load,6000);
+</script>
+</body>
+</html>

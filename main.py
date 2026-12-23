@@ -9,6 +9,7 @@ Without a WhatsApp token it runs in demo mode (messages are only logged),
 so it can be tested first. Add the token in .env to go live.
 """
 import os
+import pathlib
 import re
 import sqlite3
 import json
@@ -329,50 +330,23 @@ async def chat(request: Request):
     return {"reply": handle_message(number, text)}
 
 
-TEST_PAGE = """<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>__CLINIC__ — Appointment Test</title>
-<style>
-body{font-family:system-ui,sans-serif;margin:0;background:#ece5dd}
-header{background:#075e54;color:#fff;padding:14px 16px;font-weight:700}
-.wrap{max-width:760px;margin:0 auto;padding:12px}
-#chat{background:#fff;border-radius:12px;padding:12px;height:46vh;overflow:auto}
-.msg{max-width:80%;padding:8px 12px;border-radius:10px;margin:6px 0;white-space:pre-wrap}
-.me{background:#dcf8c6;margin-left:auto}.bot{background:#f1f1f1}
-.row{display:flex;gap:8px;margin-top:10px}
-input{flex:1;padding:12px;border:1px solid #ccc;border-radius:24px;font-size:16px}
-button{background:#25d366;border:0;color:#fff;padding:12px 20px;border-radius:24px;font-weight:700;cursor:pointer}
-h3{margin:18px 4px 8px}table{width:100%;background:#fff;border-radius:12px;border-collapse:collapse;overflow:hidden}
-td,th{padding:8px;text-align:left;border-bottom:1px solid #eee;font-size:14px}
-.note{color:#555;font-size:13px;margin:8px 4px}
-</style></head><body>
-<header>__CLINIC__ — WhatsApp Appointment System (Test)</header>
-<div class="wrap">
-<p class="note">This is a live test page. Type <b>appointment</b> in the chat below to test the booking flow — exactly as patients will experience it on WhatsApp.</p>
-<div id="chat"></div>
-<div class="row"><input id="t" placeholder="Type a message... e.g. appointment" autofocus>
-<button onclick="send()">Send</button></div>
-<h3>Appointments (live)</h3>
-<table><thead><tr><th>Time</th><th>Name</th><th>Concern</th><th>Doctor</th><th>Status</th></tr></thead>
-<tbody id="rows"></tbody></table>
-</div>
-<script>
-const chat=document.getElementById('chat'),t=document.getElementById('t');
-function add(txt,cls){const d=document.createElement('div');d.className='msg '+cls;d.textContent=txt;chat.appendChild(d);chat.scrollTop=chat.scrollHeight}
-async function load(){const r=await fetch('/appointments');const data=await r.json();
-document.getElementById('rows').innerHTML=data.map(a=>'<tr><td>'+a.slot_start.replace('T',' ').slice(0,16)+'</td><td>'+a.name+'</td><td>'+a.problem+'</td><td>'+a.doctor+'</td><td>'+a.status+'</td></tr>').join('')||'<tr><td colspan=5>No appointments yet</td></tr>'}
-async function send(){const text=t.value.trim();if(!text)return;add(text,'me');t.value='';
-const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({number:'923001234567',text})});
-const d=await r.json();add(d.reply,'bot');load()}
-t.addEventListener('keydown',e=>{if(e.key==='Enter')send()});
-add('Welcome! To book an appointment, please type "appointment".','bot');load();setInterval(load,5000);
-</script></body></html>"""
 
 
 @app.get("/", response_class=HTMLResponse)
 def test_page():
-    return TEST_PAGE.replace("__CLINIC__", CLINIC_NAME)
+    page = pathlib.Path(__file__).with_name("demo.html").read_text(encoding="utf-8")
+    return page.replace("__CLINIC__", CLINIC_NAME)
+
+
+@app.post("/demo/reset")
+def demo_reset():
+    """Clear demo data so the presentation can start fresh."""
+    conn = db()
+    conn.execute("DELETE FROM appointments")
+    conn.execute("DELETE FROM sessions")
+    conn.commit()
+    conn.close()
+    return {"ok": True}
 
 
 @app.get("/webhook")
