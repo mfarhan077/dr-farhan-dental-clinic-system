@@ -10,15 +10,15 @@ import main
 
 
 def book(number="923001112233"):
-    assert "naam" in main.handle_message(number, "appointment").lower()
+    assert "full name" in main.handle_message(number, "appointment").lower()
     main.handle_message(number, "Ali Raza")
-    main.handle_message(number, "daant me dard")
-    reply = main.handle_message(number, "kal")
+    main.handle_message(number, "tooth pain")
+    reply = main.handle_message(number, "tomorrow")
     assert "Dr. Ahmed" in reply
     reply = main.handle_message(number, "1")
-    assert "khaali time" in reply
+    assert "Available times" in reply
     reply = main.handle_message(number, "1")
-    assert "confirm" in reply
+    assert "confirmed" in reply
     return reply
 
 
@@ -58,11 +58,11 @@ def test_reminder_window():
     conn.close()
     sent = main.run_reminders()
     assert len(sent) == 1
-    assert main.run_reminders() == []  # dobara nahi jata
+    assert main.run_reminders() == []  # never sent twice
 
 
 def test_bad_date():
     main.handle_message("923007778889", "appointment")
     main.handle_message("923007778889", "Bilal")
-    main.handle_message("923007778889", "bukhar")
-    assert "samajh nahi" in main.handle_message("923007778889", "xyz")
+    main.handle_message("923007778889", "fever")
+    assert "could not understand" in main.handle_message("923007778889", "xyz")

@@ -1,11 +1,12 @@
-"""Clinic WhatsApp Appointment System — asal deployable backend.
+"""Clinic WhatsApp Appointment System — production-ready backend.
 
-Patient WhatsApp par message karta hai, system step-by-step naam, masla, date,
-doctor aur khaali slot le kar appointment book kar deta hai. Appointment se
-1 ghanta pehle reminder, aur owner ke liye daily report.
+Patients message the clinic on WhatsApp and the system guides them step by
+step (name, concern, date, doctor, available time slot) to book an
+appointment. It sends a reminder one hour before the appointment and a
+daily report to the clinic owner.
 
-Bina WhatsApp token ke demo mode me chalta hai (messages sirf log hote hain),
-taake pehle test/demo ho jaye. Live karne ke liye .env me token lagao.
+Without a WhatsApp token it runs in demo mode (messages are only logged),
+so it can be tested first. Add the token in .env to go live.
 """
 import os
 import re
@@ -41,7 +42,7 @@ def db():
             slot_start TEXT, status TEXT DEFAULT 'booked',
             reminder_sent INTEGER DEFAULT 0, created_at TEXT)"""
     )
-    # Ek doctor ka ek time do dafa book nahi ho sakta (database level par bhi)
+    # A doctor's time slot can never be double-booked (enforced in the database)
     conn.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS one_booking_per_slot "
         "ON appointments(doctor, slot_start) WHERE status='booked'"
@@ -115,7 +116,7 @@ def set_session(conn, number, **kw):
 
 
 def handle_message(number: str, text: str) -> str:
-    """Patient ke message ka jawab. Yehi asal booking flow hai."""
+    """Handle one patient message. This is the core booking flow."""
     text = (text or "").strip()
     low = text.lower()
     conn = db()
@@ -130,9 +131,9 @@ def handle_message(number: str, text: str) -> str:
             conn.execute("UPDATE appointments SET status='cancelled' WHERE id=?", (row["id"],))
             conn.commit()
             conn.close()
-            return f"Aapki appointment cancel kar di gayi hai ({row['doctor']}, {row['slot_start'][:16].replace('T', ' ')}). Dobara booking ke liye 'appointment' likhein."
+            return f"Your appointment has been cancelled ({row['doctor']}, {row['slot_start'][:16].replace('T', ' ')}). To book again, please reply 'appointment'."
         conn.close()
-        return "Aapki koi upcoming appointment nahi mili."
+        return "You do not have any upcoming appointment."
 
     if low in ("reschedule", "time change", "time badalna hai"):
         row = conn.execute(
@@ -146,10 +147,10 @@ def handle_message(number: str, text: str) -> str:
             set_session(conn, number, step="date", name=row["name"],
                         problem=row["problem"], appt_date=None, doctor=None)
             conn.close()
-            return (f"Theek hai {row['name']}, purani appointment cancel kar di. "
-                    f"Nayi date likhein: 'aaj', 'kal' ya date (maslan 25-12).")
+            return (f"Certainly, {row['name']}. Your previous appointment has been cancelled. "
+                    f"Please share your preferred new date: 'today', 'tomorrow', or a date (e.g. 25-12).")
         conn.close()
-        return "Reschedule ke liye pehle appointment honi chahiye. 'appointment' likhein."
+        return "You need an existing appointment to reschedule. Please reply 'appointment' to book one."
 
     s = get_session(conn, number)
     step = s["step"] if s else "start"
@@ -157,42 +158,42 @@ def handle_message(number: str, text: str) -> str:
     if step == "start" or low in ("appointment", "booking", "hi", "hello", "assalam-o-alaikum", "salam"):
         set_session(conn, number, step="name", name=None, problem=None, appt_date=None, doctor=None)
         conn.close()
-        return f"Assalam-o-Alaikum! {CLINIC_NAME} me khush aamdeed. Appointment ke liye apna poora naam likhein."
+        return f"Welcome to {CLINIC_NAME}. To book an appointment, please share your full name."
 
     if step == "name":
         set_session(conn, number, step="problem", name=text)
         conn.close()
-        return f"Shukriya {text}. Aapka masla / takleef kya hai? Short me likh dein."
+        return f"Thank you, {text}. Could you briefly describe your dental concern?"
 
     if step == "problem":
         set_session(conn, number, step="date", problem=text)
         conn.close()
-        return "Theek hai. Kis date ko appointment chahiye? 'aaj', 'kal' ya date likhein (maslan 25-12)."
+        return "Thank you. Which date would you prefer? Reply 'today', 'tomorrow', or a date (e.g. 25-12)."
 
     if step == "date":
         d = parse_date(text)
         if not d or d < date.today():
             conn.close()
-            return "Date samajh nahi ayi. 'aaj', 'kal' ya 25-12 jaisi date likhein."
+            return "Sorry, I could not understand that date. Please reply 'today', 'tomorrow', or a date such as 25-12."
         set_session(conn, number, step="doctor", appt_date=d.isoformat())
         conn.close()
         listing = "\n".join(f"{i+1}. {doc}" for i, doc in enumerate(DOCTORS))
-        return f"{d.isoformat()} ke liye doctor select karein, number likhein:\n{listing}"
+        return f"Please select a doctor for {d.isoformat()} by replying with the number:\n{listing}"
 
     if step == "doctor":
         idx = int(text) - 1 if text.isdigit() else -1
         if not (0 <= idx < len(DOCTORS)):
             conn.close()
-            return "Doctor ka number likhein, maslan 1."
+            return "Please reply with the doctor's number, for example: 1."
         doctor = DOCTORS[idx]
         set_session(conn, number, step="slot", doctor=doctor)
         day = date.fromisoformat(s["appt_date"])
         conn.close()
         slots = slots_for(day, doctor)
         if not slots:
-            return f"{doctor} ke {day.isoformat()} ko saare slots full hain. Dobara shuru karne ke liye 'appointment' likhein."
+            return f"All slots for {doctor} on {day.isoformat()} are fully booked. Please reply 'appointment' to start again."
         listing = "\n".join(f"{i+1}. {sl.strftime('%I:%M %p')}" for i, sl in enumerate(slots[:12]))
-        return f"{doctor} ke khaali time ye hain, number select karein:\n{listing}"
+        return f"Available times with {doctor} are listed below. Please reply with the number:\n{listing}"
 
     if step == "slot":
         day = date.fromisoformat(s["appt_date"])
@@ -200,7 +201,7 @@ def handle_message(number: str, text: str) -> str:
         idx = int(text) - 1 if text.isdigit() else -1
         if not (0 <= idx < len(slots)):
             conn.close()
-            return "Slot ka number likhein, maslan 1."
+            return "Please reply with the time slot number, for example: 1."
         slot = slots[idx]
         conn.execute(
             "INSERT INTO appointments(patient_number,name,problem,doctor,slot_start,created_at) VALUES (?,?,?,?,?,?)",
@@ -210,19 +211,19 @@ def handle_message(number: str, text: str) -> str:
         set_session(conn, number, step="start", name=None, problem=None, appt_date=None, doctor=None)
         conn.close()
         return (
-            f"✅ Appointment confirm ho gayi!\n"
-            f"Naam: {s['name']}\nDoctor: {s['doctor']}\n"
+            f"✅ Your appointment is confirmed.\n"
+            f"Name: {s['name']}\nDoctor: {s['doctor']}\n"
             f"Date/Time: {slot.strftime('%d %b %Y, %I:%M %p')}\n"
-            f"Appointment se 1 ghanta pehle reminder bhej diya jayega. Cancel karna ho to 'cancel' likhein."
+            f"You will receive a reminder one hour before your appointment. To cancel, reply 'cancel'. To reschedule, reply 'reschedule'."
         )
 
     set_session(conn, number, step="start")
     conn.close()
-    return "Appointment ke liye 'appointment' likhein."
+    return "To book an appointment, please reply 'appointment'."
 
 
 def send_whatsapp(number: str, text: str) -> bool:
-    """Asal WhatsApp message. Token na ho to demo mode: sirf log."""
+    """Send a WhatsApp message. Without a token, demo mode only logs it."""
     if not WHATSAPP_TOKEN or not PHONE_NUMBER_ID:
         print(f"[DEMO WhatsApp -> {number}] {text}")
         return False
@@ -259,7 +260,7 @@ def daily_report(day: date = None) -> str:
 
 
 def run_reminders(now: datetime = None):
-    """Appointment se 1 ghanta pehle wale reminders bhejo. Cron se har 15 min chalao."""
+    """Send reminders due one hour before appointments. Run via cron every 15 minutes."""
     now = now or datetime.now()
     window_end = now + timedelta(minutes=75)
     conn = db()
@@ -271,8 +272,8 @@ def run_reminders(now: datetime = None):
     sent = []
     for r in rows:
         msg = (
-            f"⏰ Reminder: Aapki appointment aaj {r['slot_start'][11:16]} par "
-            f"{r['doctor']} ke sath {CLINIC_NAME} me hai. Baraye meharbani waqt par pohanch jayein."
+            f"⏰ Reminder: You have an appointment today at {r['slot_start'][11:16]} "
+            f"with {r['doctor']} at {CLINIC_NAME}. Please arrive on time."
         )
         send_whatsapp(r["patient_number"], msg)
         conn.execute("UPDATE appointments SET reminder_sent=1 WHERE id=?", (r["id"],))
@@ -289,7 +290,7 @@ def health():
 
 @app.post("/chat")
 async def chat(request: Request):
-    """Browser test page ke liye: wohi booking flow jo WhatsApp par chalta hai."""
+    """Browser test page endpoint: the same booking flow used on WhatsApp."""
     body = await request.json()
     number = str(body.get("number", "923001234567"))
     text = str(body.get("text", ""))
@@ -297,7 +298,7 @@ async def chat(request: Request):
 
 
 TEST_PAGE = """<!DOCTYPE html>
-<html lang="ur"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__CLINIC__ — Appointment Test</title>
 <style>
@@ -316,24 +317,24 @@ td,th{padding:8px;text-align:left;border-bottom:1px solid #eee;font-size:14px}
 </style></head><body>
 <header>__CLINIC__ — WhatsApp Appointment System (Test)</header>
 <div class="wrap">
-<p class="note">Ye test page hai. Neeche chat me <b>appointment</b> likh kar booking test karo — bilkul waisa hi flow jo asal WhatsApp par chalega.</p>
+<p class="note">This is a live test page. Type <b>appointment</b> in the chat below to test the booking flow — exactly as patients will experience it on WhatsApp.</p>
 <div id="chat"></div>
-<div class="row"><input id="t" placeholder="Message likhein... maslan: appointment" autofocus>
-<button onclick="send()">Bhejo</button></div>
+<div class="row"><input id="t" placeholder="Type a message... e.g. appointment" autofocus>
+<button onclick="send()">Send</button></div>
 <h3>Appointments (live)</h3>
-<table><thead><tr><th>Time</th><th>Naam</th><th>Masla</th><th>Doctor</th><th>Status</th></tr></thead>
+<table><thead><tr><th>Time</th><th>Name</th><th>Concern</th><th>Doctor</th><th>Status</th></tr></thead>
 <tbody id="rows"></tbody></table>
 </div>
 <script>
 const chat=document.getElementById('chat'),t=document.getElementById('t');
 function add(txt,cls){const d=document.createElement('div');d.className='msg '+cls;d.textContent=txt;chat.appendChild(d);chat.scrollTop=chat.scrollHeight}
 async function load(){const r=await fetch('/appointments');const data=await r.json();
-document.getElementById('rows').innerHTML=data.map(a=>'<tr><td>'+a.slot_start.replace('T',' ').slice(0,16)+'</td><td>'+a.name+'</td><td>'+a.problem+'</td><td>'+a.doctor+'</td><td>'+a.status+'</td></tr>').join('')||'<tr><td colspan=5>Abhi koi appointment nahi</td></tr>'}
+document.getElementById('rows').innerHTML=data.map(a=>'<tr><td>'+a.slot_start.replace('T',' ').slice(0,16)+'</td><td>'+a.name+'</td><td>'+a.problem+'</td><td>'+a.doctor+'</td><td>'+a.status+'</td></tr>').join('')||'<tr><td colspan=5>No appointments yet</td></tr>'}
 async function send(){const text=t.value.trim();if(!text)return;add(text,'me');t.value='';
 const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({number:'923001234567',text})});
 const d=await r.json();add(d.reply,'bot');load()}
 t.addEventListener('keydown',e=>{if(e.key==='Enter')send()});
-add('Assalam-o-Alaikum! Appointment ke liye "appointment" likhein.','bot');load();setInterval(load,5000);
+add('Welcome! To book an appointment, please type "appointment".','bot');load();setInterval(load,5000);
 </script></body></html>"""
 
 

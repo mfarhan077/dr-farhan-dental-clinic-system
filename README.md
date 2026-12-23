@@ -1,20 +1,24 @@
 # Dr. Farhan Dental Clinic — WhatsApp Appointment System
 
-Patient WhatsApp par message karta hai, system step-by-step **naam → masla → date → doctor → khaali time slot** le kar appointment book kar deta hai.
+A WhatsApp appointment automation system for dental clinics. Patients message the clinic on WhatsApp and are guided step by step — **name → dental concern → date → doctor → available time slot** — until their appointment is confirmed.
 
-- Booked time dobara book nahi hota (double-booking database level par roki jati hai)
-- Patient `cancel` ya `reschedule` likh kar appointment badal sakta hai
-- Appointment se **1 ghanta pehle reminder**
-- Clinic owner ko **rozana report**
-- Bina WhatsApp token ke **demo/test mode** me chalta hai — pehle apne computer par test karo, phir live karo
+## Features
 
-Built by **Farhan Zafar** — Flutter + AI/ML developer.
+- Guided WhatsApp booking conversation (WhatsApp Cloud API / Meta)
+- Double-booking prevention, enforced at the database level
+- Patients can cancel or reschedule by replying `cancel` or `reschedule`
+- Automatic reminder one hour before the appointment
+- Daily appointment report for the clinic owner
+- Built-in browser test page with a live appointments table
+- Demo mode: runs and can be fully tested without a WhatsApp token
+
+Built by **Farhan Zafar** — Flutter and AI/ML developer.
 
 ---
 
-## 1. Apne computer par real-time test (5 minute)
+## 1. Test it locally in real time (5 minutes)
 
-Python 3.10+ chahiye. Terminal / Command Prompt me:
+Requires Python 3.10 or newer.
 
 ```bash
 git clone https://github.com/mfarhan077/dr-farhan-dental-clinic-system.git
@@ -23,65 +27,54 @@ pip install -r requirements.txt
 uvicorn main:app --reload --port 8000
 ```
 
-Phir browser me kholo: **http://127.0.0.1:8000**
+Then open **http://127.0.0.1:8000** in your browser. You will see a WhatsApp-style chat and a live appointments table. Type `appointment`, then follow the prompts (name, concern, `tomorrow`, doctor number, time number). The booking is confirmed in the chat and appears in the table immediately. `cancel` and `reschedule` work the same way.
 
-Wahan WhatsApp jaisi chat milegi. `appointment` likho, naam, masla, `kal`, doctor number, time number — booking confirm ho jayegi aur neeche appointments table me **live** nazar ayegi. `cancel` aur `reschedule` bhi test karo.
+API documentation: http://127.0.0.1:8000/docs
 
-API docs: http://127.0.0.1:8000/docs
+### Run the tests
 
-### Tests chalana
 ```bash
 pytest test_app.py -q
 ```
 
 ---
 
-## 2. GitHub par deploy (repo push)
+## 2. Deploy online (Render)
+
+1. Sign in to [render.com](https://render.com) with GitHub.
+2. Choose **New → Web Service** and select this repository. The included `render.yaml` configures the service automatically.
+3. After deployment you will get a public URL, for example `https://dr-farhan-dental-clinic-system.onrender.com`. The test page works at that URL.
+
+It also runs on Railway or any VPS with the start command:
 
 ```bash
-git init
-git add .
-git commit -m "Dr Farhan Dental Clinic WhatsApp appointment system"
-git branch -M main
-git remote add origin https://github.com/mfarhan077/dr-farhan-dental-clinic-system.git
-git push -u origin main
+uvicorn main:app --host 0.0.0.0 --port $PORT
 ```
 
-> Pehle GitHub par isi naam ka khaali repo banao (README add kiye baghair), phir upar wali commands chalao.
-
 ---
 
-## 3. Online live karna (Render — free)
+## 3. Connect a real WhatsApp number (go live)
 
-1. [render.com](https://render.com) par GitHub se login karo
-2. **New → Web Service** → ye repo select karo (repo me `render.yaml` pehle se hai, settings khud lag jayengi)
-3. Deploy ke baad tumhe ek URL milega, maslan `https://dr-farhan-dental-clinic-system.onrender.com`
-4. Wahi URL browser me khol kar test page chalega
-
-Railway / VPS par bhi chalega: start command `uvicorn main:app --host 0.0.0.0 --port $PORT` hai.
-
----
-
-## 4. Asal WhatsApp se connect karna (live clinic ke liye)
-
-1. [Meta for Developers](https://developers.facebook.com) par app banao, **WhatsApp** product add karo
-2. Clinic ka number register karo — wahan se `WHATSAPP_TOKEN` aur `WHATSAPP_PHONE_NUMBER_ID` milega
-3. Server (Render) ki Environment settings me ye values lagao (`.env.example` dekho):
+1. Create an app at [Meta for Developers](https://developers.facebook.com) and add the **WhatsApp** product.
+2. Register the clinic's phone number. Meta provides a `WHATSAPP_TOKEN` and a `WHATSAPP_PHONE_NUMBER_ID`.
+3. Set the environment variables on your server (see `.env.example`):
    - `CLINIC_NAME`, `DOCTORS`, `OPEN_HOUR`, `CLOSE_HOUR`, `SLOT_MINUTES`
    - `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`
-   - `OWNER_WHATSAPP` (owner ka number, country code ke sath, maslan `923001234567`)
-4. Meta app me webhook lagao:
-   - Callback URL: `https://tumhara-server.onrender.com/webhook`
-   - Verify token: wohi jo `WHATSAPP_VERIFY_TOKEN` me rakha hai
-   - `messages` event subscribe karo
-5. Cron jobs lagao (Render Cron ya cron-job.org):
-   - Har 15 minute: `POST /reminders/run` (1 ghanta pehle wale reminders)
-   - Raat 9 baje: `POST /report/send` (owner ko daily report)
+   - `OWNER_WHATSAPP` — the owner's number with country code, e.g. `923001234567`
+4. Configure the webhook in the Meta app:
+   - Callback URL: `https://your-server.onrender.com/webhook`
+   - Verify token: the same value as `WHATSAPP_VERIFY_TOKEN`
+   - Subscribe to the `messages` event.
+5. Schedule two cron jobs (Render Cron or cron-job.org):
+   - Every 15 minutes: `POST /reminders/run` — sends the one-hour reminders.
+   - Every night at 9 PM: `POST /report/send` — sends the daily report to the owner.
 
-### Note
-- 24 ghante ki chat window ke bahar reminder/report bhejne ke liye Meta se approved **template message** chahiye hota hai.
-- System sirf appointment leta hai, medical diagnosis nahi karta.
-- `.env` file kabhi GitHub par push na karo — token secret hai. `.gitignore` me ye pehle se blocked hai.
+### Notes
 
-## Tech
+- Messages sent outside WhatsApp's 24-hour customer service window require a Meta-approved **template message**.
+- The system only books appointments; it does not provide medical advice or diagnosis.
+- Never commit your `.env` file. It is already blocked in `.gitignore`.
+
+## Tech Stack
+
 Python · FastAPI · SQLite · WhatsApp Cloud API (Meta)
