@@ -91,8 +91,20 @@ async function start() {
   console.log("Starting WhatsApp automation, please wait for the QR code...");
   const sock = makeWASocket({ version, auth: state, logger: pino({ level: "silent" }), browser: ["Dr Farhan Dental Clinic", "Chrome", "1.0.0"] });
   sock.ev.on("creds.update", saveCreds);
+  if (process.env.PAIRING_NUMBER && !state.creds.registered) {
+    setTimeout(async () => {
+      try {
+        const code = await sock.requestPairingCode(process.env.PAIRING_NUMBER.replace(/\D/g, ""));
+        console.log("\n========================================");
+        console.log("PAIRING CODE:", code);
+        console.log("WhatsApp > Linked Devices > Link a Device >");
+        console.log("Link with phone number instead, then enter this code.");
+        console.log("========================================\n");
+      } catch (e) { console.log("Pairing code failed, use the QR code instead."); }
+    }, 3000);
+  }
   sock.ev.on("connection.update", ({ connection, lastDisconnect, qr }) => {
-    if (qr) { console.log("\nScan this QR from WhatsApp > Linked Devices:\n"); qrcode.generate(qr, { small: true }); }
+    if (qr && !process.env.PAIRING_NUMBER) { console.log("\nScan this QR from WhatsApp > Linked Devices:\n"); qrcode.generate(qr, { small: true }); }
     if (connection === "open") console.log("✅ WhatsApp connected. Automation is live.");
     if (connection === "close") {
       const code = lastDisconnect?.error?.output?.statusCode;
