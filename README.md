@@ -4,6 +4,8 @@ A WhatsApp appointment automation system for dental clinics. Patients message th
 
 **Live demo:** https://mfarhan077.github.io/dr-farhan-dental-clinic-system/ — open it on any phone or computer, tap **Book an Appointment**, and run a full booking. The live schedule and the owner's WhatsApp report preview update instantly. No sign-up, nothing to install.
 
+**Live backend (Vercel):** https://dr-farhan-dental-clinic-system-farhanzafars-projects.vercel.app/ — the FastAPI system running online in demo mode, with the browser test page, `/chat` booking endpoint, and `/api/health`.
+
 ## Features
 
 - Guided WhatsApp booking conversation (WhatsApp Cloud API / Meta)
@@ -46,7 +48,7 @@ pytest test_app.py -q
 
 ### Vercel (free, no card)
 
-The repository is Vercel-ready: `vercel.json` routes every request to the FastAPI app in `api/index.py`.
+The repository is Vercel-ready: Vercel detects the FastAPI app in `main.py` automatically.
 
 1. Sign in to [vercel.com](https://vercel.com) with GitHub and choose **Add New → Project**.
 2. Import this repository (`mfarhan077/dr-farhan-dental-clinic-system`) and click **Deploy** — no build settings to change.

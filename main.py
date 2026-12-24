@@ -28,7 +28,7 @@ WHATSAPP_TOKEN = os.getenv("WHATSAPP_TOKEN", "")
 PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
 VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "clinic-verify-token")
 OWNER_WHATSAPP = os.getenv("OWNER_WHATSAPP", "")
-DB_PATH = os.getenv("DB_PATH", "clinic.db")
+DB_PATH = os.getenv("DB_PATH", "/tmp/clinic.db" if os.getenv("VERCEL") else "clinic.db")
 
 app = FastAPI(title="Clinic WhatsApp Appointment System")
 
