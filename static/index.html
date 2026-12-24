@@ -244,9 +244,9 @@ input{transition:border-color .2s ease,box-shadow .2s ease}input:focus{outline:n
    if(/^(delete|remove) doctor\s+/i.test(t)){const n=t.replace(/^(delete|remove) doctor\s+/i,"").trim().toLowerCase();
      const b=DOCTORS.length;DOCTORS=DOCTORS.filter(d=>!d.toLowerCase().includes(n));
      return DOCTORS.length<b?"Done. Doctor removed. Total doctors now: "+DOCTORS.length:"I could not find that doctor. Reply doctors to see the list.";}
-   if(/\boff\b|band|chutti/.test(low)){const d=parseDate(low)||dstr(new Date());
+   if(/^(off\b|band\b|chutti\b)/.test(low)){const d=parseDate(low)||dstr(new Date());
      if(!offDates.includes(d))offDates.push(d);return "Done. Bookings are closed for "+d+".";}
-   if(/\bon\b|kholo/.test(low)){const d=parseDate(low)||dstr(new Date());
+   if(/^(on\b|kholo\b)/.test(low)){const d=parseDate(low)||dstr(new Date());
      offDates=offDates.filter(x=>x!==d);return "Done. Bookings are open again for "+d+".";}
    if(/(available|timing|hours)/.test(low)&&/\d/.test(low)){const m=low.match(/(\d{1,2})\s*(am|pm)?\s*(?:to|se|-)\s*(\d{1,2})\s*(am|pm)?/);
      if(m){let f=parseInt(m[1]),to=parseInt(m[3]);
@@ -325,19 +325,23 @@ function chipsFor(reply){
   return [];
 }
 async function load(){
-  const data=await (await fetch('/appointments')).json();
+  try{
+  const resp=await (await fetch('/appointments')).json();
+  const data=Array.isArray(resp)?resp:(resp.appointments||[]);
   const today=new Date().toISOString().slice(0,10);
   const tom=new Date(Date.now()+864e5).toISOString().slice(0,10);
-  const booked=data.filter(a=>a.status==='booked');
-  document.getElementById('st-today').textContent=booked.filter(a=>a.slot_start.startsWith(today)).length;
-  document.getElementById('st-tomorrow').textContent=booked.filter(a=>a.slot_start.startsWith(tom)).length;
+  const booked=data.filter(a=>a.status==='confirmed'||a.status==='booked');
+  const dayOf=a=>(a.date||a.slot_start||'').slice(0,10);
+  document.getElementById('st-today').textContent=booked.filter(a=>dayOf(a)===today).length;
+  document.getElementById('st-tomorrow').textContent=booked.filter(a=>dayOf(a)===tom).length;
   document.getElementById('st-total').textContent=booked.length;
   document.getElementById('rows').innerHTML=data.map(a=>{
-    const d=new Date(a.slot_start);
-    const when=d.toLocaleDateString([], {day:'numeric',month:'short'})+' · '+d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
-    return '<tr><td><b>'+when+'</b></td><td>'+a.name+'</td><td>'+a.problem+'</td><td>'+a.doctor+'</td><td><span class="pill'+(a.status==='booked'?'':' off')+'">'+a.status+'</span></td></tr>';
+    const when=a.date?(a.date+' · '+(a.time||'')):new Date(a.slot_start).toLocaleString([], {day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+    return '<tr><td><b>'+when+'</b></td><td>'+a.name+'</td><td>'+a.problem+'</td><td>'+a.doctor+'</td><td><span class="pill'+((a.status==='confirmed'||a.status==='booked')?'':' off')+'">'+a.status+'</span></td></tr>';
   }).join('')||'<tr><td colspan="5" style="color:#89a">No appointments yet — run the auto demo or book from the chat.</td></tr>';
-  document.getElementById('report').textContent=await (await fetch('/report/tomorrow')).text();
+  const rep=await (await fetch('/report/tomorrow')).json().catch(()=>null);
+  document.getElementById('report').textContent=(rep&&rep.report)||'No appointments booked yet.';
+  }catch(e){}
 }
 async function sendText(text){
   add(text,'me');setChips([]);
