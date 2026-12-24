@@ -236,7 +236,11 @@ input{transition:border-color .2s ease,box-shadow .2s ease}input:focus{outline:n
          return ai.reply||q;}
      }catch(e){}
    }
-   if(/^help$/.test(low))return "Doctor commands:\n\u2022 report / today / tomorrow\n\u2022 pdf report today\n\u2022 add doctor Dr. Ahmed (Dentist)\n\u2022 delete doctor Dr. Ahmed\n\u2022 doctors\n\u2022 off tomorrow / on tomorrow\n\u2022 available 2pm to 8pm\n\u2022 settings";
+   if(/reminder test|test reminder/.test(low)){
+     const a=appts.filter(x=>x.status==="confirmed").slice(-1)[0];
+     if(!a)return "No booking yet. Book an appointment first, then try reminder test.";
+     return "\u23F0 Reminder preview (this exact message auto-sends 1 hour before):\nAssalamualaikum "+a.name+", this is a reminder from Dr. Farhan Dental Clinic. Your appointment with "+a.doctor+" is today at "+a.time+" for "+a.problem+". Please arrive on time. Reply cancel or reschedule if you cannot come.";}
+   if(/^help$/.test(low))return "Doctor commands:\n\u2022 report / today / tomorrow\n\u2022 pdf report today\n\u2022 reminder test\n\u2022 add doctor Dr. Ahmed (Dentist)\n\u2022 delete doctor Dr. Ahmed\n\u2022 doctors\n\u2022 off tomorrow / on tomorrow\n\u2022 available 2pm to 8pm\n\u2022 settings";
    if(/^doctors$/.test(low))return "Doctors in this clinic:\n"+DOCTORS.map((d,i)=>(i+1)+". "+d).join("\n");
    if(/^add doctor\s+/i.test(t)){const n=t.replace(/^add doctor\s+/i,"").trim();
      if(n&&!DOCTORS.includes(n)){DOCTORS.push(n);return "Done. "+n+" added. Total doctors: "+DOCTORS.length;}
