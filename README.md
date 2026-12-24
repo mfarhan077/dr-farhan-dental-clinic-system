@@ -1,5 +1,10 @@
 # Dr. Farhan Dental Clinic — WhatsApp Appointment System
 
+[![Tests](https://github.com/mfarhan077/dr-farhan-dental-clinic-system/actions/workflows/tests.yml/badge.svg)](https://github.com/mfarhan077/dr-farhan-dental-clinic-system/actions/workflows/tests.yml)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688?logo=fastapi&logoColor=white)
+![WhatsApp](https://img.shields.io/badge/WhatsApp-Cloud%20API-25D366?logo=whatsapp&logoColor=white)
+
 A WhatsApp appointment automation system for dental clinics. Patients message the clinic on WhatsApp and are guided step by step — **name → dental concern → date → doctor → available time slot** — until their appointment is confirmed.
 
 **Live demo:** https://mfarhan077.github.io/dr-farhan-dental-clinic-system/ — open it on any phone or computer, tap **Book an Appointment**, and run a full booking. The live schedule and the owner's WhatsApp report preview update instantly. No sign-up, nothing to install.
