@@ -29,6 +29,7 @@ function makeSlots(fromH, toH) {
 }
 const DB = "appointments.json";
 
+const ownerAlerts = [];
 let appts = fs.existsSync(DB) ? JSON.parse(fs.readFileSync(DB)) : [];
 const sessions = new Map();
 const save = () => fs.writeFileSync(DB, JSON.stringify(appts, null, 2));
@@ -246,7 +247,13 @@ async function handle(from, text) {
   if (/(timing|open|close|band|khulta|hours)/.test(low))
     return "We are open Monday to Saturday, 10:00 AM to 8:00 PM. Would you like me to book a slot for you?";
   if (low === "cancel" && s.last) {
-    const a = appts.find(x => x.id === s.last); if (a) a.status = "cancelled"; save();
+    const a = appts.find(x => x.id === s.last);
+    if (a) {
+      a.status = "cancelled";
+      const mins = (new Date(`${a.date} ${a.time}`) - new Date()) / 60000;
+      if (mins >= 0 && mins <= 180) ownerAlerts.push(`Last-minute cancellation: ${a.name}, ${a.date} ${a.time} with ${a.doctor}. The slot is now free.`);
+    }
+    save();
     sessions.delete(from);
     return "No problem, your appointment has been cancelled. Whenever you are ready, just message me and I will book a new one.";
   }
@@ -383,15 +390,37 @@ async function start() {
   setInterval(async () => {
     const now = new Date();
     for (const a of appts) {
-      if (a.status !== "confirmed" || a.reminded) continue;
+      if (a.status !== "confirmed") continue;
       const when = new Date(`${a.date} ${a.time}`);
       const mins = (when - now) / 60000;
-      if (mins > 55 && mins <= 65) {
-        a.reminded = true; save();
-        await sock.sendMessage(a.phone, { text: `⏰ Reminder: your appointment at ${CLINIC} is today at ${a.time} with ${a.doctor}. Please arrive 10 minutes early.` });
+      if (!a.reminded && mins > 55 && mins <= 65) {
+        a.reminded = true; a.reminderRead = false; save();
+        const sent = await sock.sendMessage(a.phone, { text: `⏰ Reminder: Assalamualaikum ${a.name}, your appointment at ${CLINIC} is today at ${a.time} with ${a.doctor}. Please arrive 10 minutes early. Reply cancel or reschedule if you cannot come.` });
+        a.reminderMsgId = sent?.key?.id; save();
+      }
+      // If the reminder is still unread 30 minutes before, escalate:
+      // owner alert now, voice-call hook when a calling provider is configured.
+      if (a.reminded && !a.reminderRead && !a.escalated && mins > 0 && mins <= 30) {
+        a.escalated = true; save();
+        ownerAlerts.push(`Reminder not read: ${a.name}, appointment ${a.time} with ${a.doctor}. Please call the patient.`);
+        if (process.env.CALL_WEBHOOK_URL) {
+          try { await fetch(process.env.CALL_WEBHOOK_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: a.phone, name: a.name, time: a.time, doctor: a.doctor, clinic: CLINIC }) }); } catch (e) { console.log("Call hook failed:", e.message); }
+        }
+      }
+    }
+    if (OWNER && ownerAlerts.length) {
+      const alerts = ownerAlerts.splice(0);
+      for (const text of alerts) {
+        try { await sock.sendMessage(OWNER + "@s.whatsapp.net", { text: "🔔 " + text }); } catch (e) {}
       }
     }
   }, 60000);
+  sock.ev.on("messages.update", updates => {
+    for (const u of updates) {
+      const a = appts.find(x => x.reminderMsgId && x.reminderMsgId === u.key?.id);
+      if (a && u.update?.status >= 4) { a.reminderRead = true; save(); }
+    }
+  });
 }
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, "/").split("/").pop())) start();
-export { handle, makePdf, reportLines };
+export { handle, makePdf, reportLines, ownerAlerts };
