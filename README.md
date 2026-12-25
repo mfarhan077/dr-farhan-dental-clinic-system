@@ -100,3 +100,7 @@ uvicorn main:app --host 0.0.0.0 --port $PORT
 ## Tech Stack
 
 Python · FastAPI · SQLite · WhatsApp Cloud API (Meta)
+
+---
+
+If this project helps your clinic or your own WhatsApp automation work, consider giving it a ⭐ on GitHub — it helps other clinic owners discover it.
