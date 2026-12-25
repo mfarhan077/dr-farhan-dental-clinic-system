@@ -15,7 +15,7 @@ A WhatsApp appointment automation system for dental clinics. Patients message th
 
 | 1. The patient says hello | 2. Picks a time slot | 3. Gets the confirmation |
 |---|---|---|
-| ![Chat where the patient gives a name and concern and is asked for a date](docs/images/booking-start.png) | ![List of available time slots for the chosen date](docs/images/booking-slots.png) | ![Confirmation message with the concern, doctor, date and time](docs/images/booking-confirmed.png) |
+| <img src="docs/images/booking-start.png" width="240" alt="Chat where the patient gives a name and concern and is asked for a date"> | <img src="docs/images/booking-slots.png" width="240" alt="List of available time slots for the chosen date"> | <img src="docs/images/booking-confirmed.png" width="240" alt="Confirmation message with the concern, doctor, date and time"> |
 
 The booking shows up at once in the clinic schedule and in the owner's report:
 
