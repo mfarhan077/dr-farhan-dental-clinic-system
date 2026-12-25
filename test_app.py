@@ -7,6 +7,8 @@ os.environ["CLINIC_NAME"] = "Test Clinic"
 os.environ["DOCTORS"] = "Dr. Ahmed,Dr. Fatima"
 os.environ["OWNER_WHATSAPP"] = "923009990000"
 
+from fastapi.testclient import TestClient
+
 import main
 
 
@@ -75,3 +77,17 @@ def test_owner_whatsapp_commands():
     assert "Tomorrow's Schedule" in reply
     reply = main.handle_message("923009990000", "today")
     assert "Today's Schedule" in reply
+
+
+def test_health_ok():
+    response = TestClient(main.app).get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "database": "ok"}
+
+
+def test_health_reports_database_failure(monkeypatch):
+    # A database path in a folder that does not exist cannot be opened.
+    monkeypatch.setattr(main, "DB_PATH", os.path.join(tempfile.mkdtemp(), "missing", "test.db"))
+    response = TestClient(main.app).get("/health")
+    assert response.status_code == 503
+    assert response.json() == {"status": "error", "database": "unavailable"}
