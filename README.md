@@ -41,6 +41,8 @@ Then open **http://127.0.0.1:8000** in your browser. You will see a WhatsApp-sty
 
 API documentation: http://127.0.0.1:8000/docs
 
+Health check: `GET /health` returns `{"status": "ok", "database": "ok"}`, or HTTP 503 if the database cannot be reached. Point an uptime monitor at it.
+
 ### Run the tests
 
 ```bash

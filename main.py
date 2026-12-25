@@ -321,6 +321,20 @@ def health():
     return {"status": "ok", "clinic": CLINIC_NAME, "demo_mode": not bool(WHATSAPP_TOKEN)}
 
 
+@app.get("/health")
+def health_check():
+    """For uptime monitors: 200 when the app and database work, 503 when the database does not."""
+    try:
+        conn = db()
+        try:
+            conn.execute("SELECT 1 FROM appointments LIMIT 1")
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return JSONResponse({"status": "error", "database": "unavailable"}, status_code=503)
+    return {"status": "ok", "database": "ok"}
+
+
 @app.post("/chat")
 async def chat(request: Request):
     """Browser test page endpoint: the same booking flow used on WhatsApp."""
