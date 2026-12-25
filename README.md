@@ -11,6 +11,16 @@ A WhatsApp appointment automation system for dental clinics. Patients message th
 
 **Live backend (Vercel):** https://dr-farhan-dental-clinic-system-farhanzafars-projects.vercel.app/ — the FastAPI system running online in demo mode, with the browser test page, `/chat` booking endpoint, and `/api/health`.
 
+## See it in action
+
+| 1. The patient says hello | 2. Picks a time slot | 3. Gets the confirmation |
+|---|---|---|
+| ![Chat where the patient gives a name and concern and is asked for a date](docs/images/booking-start.png) | ![List of available time slots for the chosen date](docs/images/booking-slots.png) | ![Confirmation message with the concern, doctor, date and time](docs/images/booking-confirmed.png) |
+
+The booking shows up at once in the clinic schedule and in the owner's report:
+
+![Demo page with the chat, the live clinic schedule and the owner's WhatsApp report](docs/images/clinic-view.jpg)
+
 ## Features
 
 - Guided WhatsApp booking conversation (WhatsApp Cloud API / Meta)
