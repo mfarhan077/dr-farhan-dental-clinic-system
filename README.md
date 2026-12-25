@@ -101,6 +101,12 @@ uvicorn main:app --host 0.0.0.0 --port $PORT
 
 Python · FastAPI · SQLite · WhatsApp Cloud API (Meta)
 
----
+## Contributing
+
+Contributions are welcome — especially from developers who know clinics, WhatsApp automation, or Urdu/Roman Urdu messaging.
+
+- Pick an open issue, ideally one labelled [`good first issue`](https://github.com/mfarhan077/dr-farhan-dental-clinic-system/labels/good%20first%20issue), and comment on it so others know you're on it.
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup and test instructions.
+- Keep changes small, add tests, and open a pull request.
 
 If this project helps your clinic or your own WhatsApp automation work, consider giving it a ⭐ on GitHub — it helps other clinic owners discover it.
